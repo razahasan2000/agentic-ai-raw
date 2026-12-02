@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """
 Generate Figure 5: Drift Auditor - Unlabeled drift detection vs labeled audit
+
+Reads real per-severity metrics from results/metrics_verified.json -> data['drift'].
+The top-level `drift[severity]` block provides keys:
+  labeled_cov_drop, labeled_abstain_rate, mmd, ks_stat, mahal_exceedance
+It does NOT provide `unlabeled_abstain_rate`; labeled abstain key is `labeled_abstain_rate`.
+Outputs 300-DPI PNG + PDF to results/figures/fig5_drift_auditor.{png,pdf}.
 """
 
 import json
@@ -9,16 +15,24 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-# Updated data from the paper (Table 9)
-severities = [0, 0.25, 0.5, 0.75, 1.0]
+REPO = r'C:\Users\Raza-SEAGUARD\Downloads\Agentic AI\reproducibility_package'
+METRICS = REPO + r'\results\metrics_verified.json'
+OUT_DIR = REPO + r'\results\figures'
+
+# Load actual data from metrics_verified.json
+with open(METRICS, 'r', encoding='utf-8') as f:
+    data = json.load(f)
+
+# Extract drift data from verified metrics (top-level `drift`)
+metrics = data.get('drift', {})
+severities = [0.0, 0.25, 0.5, 0.75, 1.0]
 sev_labels = ['0%', '25%', '50%', '75%', '100%']
 
-labeled_drop = [0.0, 2.0, 3.9, 5.8, 7.6]
-labeled_abstain = [0, 0, 0, 0, 0]  # No abstention triggered (all < 10%)
-mmd_auc = [0.50, 0.74, 0.91, 0.98, 0.99]
-ks_auc = [0.50, 0.69, 0.87, 0.95, 0.98]
-mahal_exceed = [0.10, 0.32, 0.54, 0.75, 0.97]
-unlabeled_abstain = [0.10, 0.32, 0.54, 0.75, 0.97]
+labeled_drop = [metrics[str(s)]['labeled_cov_drop'] for s in severities]
+labeled_abstain = [metrics[str(s)]['labeled_abstain_rate'] for s in severities]
+mmd_auc = [metrics[str(s)]['mmd'] for s in severities]
+ks_auc = [metrics[str(s)]['ks_stat'] for s in severities]
+mahal_exceed = [metrics[str(s)]['mahal_exceedance'] for s in severities]
 
 fig, axes = plt.subplots(2, 2, figsize=(12, 10))
 
@@ -35,7 +49,7 @@ ax.grid(True, alpha=0.3)
 ax.legend(fontsize=10)
 ax.set_ylim(-1, 18)
 
-# Plot 2: MMD and KS Detection AUC
+# Plot 2: MMD and KS Detection AUC (unlabeled drift detection)
 ax = axes[0, 1]
 ax.plot(severities, mmd_auc, 'o-', color='#3498db', linewidth=2, markersize=8, label='MMD AUC')
 ax.plot(severities, ks_auc, 's-', color='#2ecc71', linewidth=2, markersize=8, label='KS AUC')
@@ -49,15 +63,15 @@ ax.grid(True, alpha=0.3)
 ax.legend(fontsize=10)
 ax.set_ylim(0.4, 1.05)
 
-# Plot 3: Mahalanobis Exceedance
+# Plot 3: Mahalanobis Exceedance + Labeled Abstain Rate
 ax = axes[1, 0]
 ax.plot(severities, mahal_exceed, 'o-', color='#8e44ad', linewidth=2, markersize=8, label='Mahalanobis Exceedance')
-ax.plot(severities, unlabeled_abstain, 's-', color='#f39c12', linewidth=2, markersize=8, label='Unlabeled Abstain Rate')
+ax.plot(severities, labeled_abstain, 's-', color='#f39c12', linewidth=2, markersize=8, label='Labeled Abstain Rate')
 ax.set_xticks(severities)
 ax.set_xticklabels(sev_labels)
 ax.set_xlabel('Corruption Severity', fontsize=12)
 ax.set_ylabel('Rate', fontsize=12)
-ax.set_title('Mahalanobis Exceedance & Unlabeled Abstain', fontsize=13, fontweight='bold')
+ax.set_title('Mahalanobis Exceedance & Labeled Abstain', fontsize=13, fontweight='bold')
 ax.grid(True, alpha=0.3)
 ax.legend(fontsize=10)
 ax.set_ylim(-0.05, 1.05)
@@ -66,10 +80,10 @@ ax.set_ylim(-0.05, 1.05)
 ax = axes[1, 1]
 width = 0.12
 x = np.arange(len(severities))
-ax.bar(x - 1.5*width, [1-d/100 for d in labeled_drop], width, label='Labeled Audit (1 - Cov Drop)', color='#e74c3c', alpha=0.7, edgecolor='black')
-ax.bar(x - 0.5*width, mmd_auc, width, label='MMD AUC', color='#3498db', alpha=0.7, edgecolor='black')
-ax.bar(x + 0.5*width, ks_auc, width, label='KS AUC', color='#2ecc71', alpha=0.7, edgecolor='black')
-ax.bar(x + 1.5*width, mahal_exceed, width, label='Mahalanobis Exceedance', color='#8e44ad', alpha=0.7, edgecolor='black')
+ax.bar(x - 1.5 * width, [1 - d / 100 for d in labeled_drop], width, label='Labeled Audit (1 - Cov Drop)', color='#e74c3c', alpha=0.7, edgecolor='black')
+ax.bar(x - 0.5 * width, mmd_auc, width, label='MMD AUC', color='#3498db', alpha=0.7, edgecolor='black')
+ax.bar(x + 0.5 * width, ks_auc, width, label='KS AUC', color='#2ecc71', alpha=0.7, edgecolor='black')
+ax.bar(x + 1.5 * width, mahal_exceed, width, label='Mahalanobis Exceedance', color='#8e44ad', alpha=0.7, edgecolor='black')
 ax.set_xticks(x)
 ax.set_xticklabels(sev_labels)
 ax.set_xlabel('Corruption Severity', fontsize=12)
@@ -81,6 +95,6 @@ ax.set_ylim(0, 1.1)
 
 plt.suptitle('Unlabeled Drift Detection vs. Labeled Audit Across Covariate Shift Severities (+3 SD Anthropometric Shift)', fontsize=14, fontweight='bold', y=1.02)
 plt.tight_layout()
-plt.savefig('C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/results/figures/fig5_drift_auditor.png', dpi=300, bbox_inches='tight')
-plt.savefig('C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/results/figures/fig5_drift_auditor.pdf', bbox_inches='tight')
-print("Figure 5 saved!")
+plt.savefig(OUT_DIR + r'\fig5_drift_auditor.png', dpi=300, bbox_inches='tight')
+plt.savefig(OUT_DIR + r'\fig5_drift_auditor.pdf', bbox_inches='tight')
+print("Figure 5 saved! -> fig5_drift_auditor.png / fig5_drift_auditor.pdf")

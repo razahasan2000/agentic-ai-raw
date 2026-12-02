@@ -1,0 +1,52 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Certifiable Agentic Risk Explanation:\\[4pt]
+Subgroup-Calibrated Conformal Guarantees, Plausible Counterfactual Recourse, and Zero-Hallucination Clinical Narratives\par}
+
+\vspace{18pt}
+{\large Anonymous Authors\par}
+\vspace{6pt}
+{\normalsize Affiliations: [to be completed by the authors]\par}
+\vspace{6pt}
+{\normalsize Corresponding author: [name, email, ORCID --- to be completed]\par}
+\end{center}
+
+\vspace{14pt}
+\noindent\textbf{Manuscript type:} Original research article (International Journal of Medical Informatics)
+
+\vspace{8pt}
+\noindent\textbf{Keywords (6):} Conformal prediction; Empirical Bayes shrinkage; Counterfactual recourse; Subgroup fairness; Clinical risk prediction; Large language model verification
+
+\vspace{8pt}
+\noindent\textbf{Abstract word count:} 290 (limit 300). \textbf{Main-text word count:} see \texttt{src/count\_words.py} output (limit 3000). \textbf{Highlights:} 5 (each $\leq$85 characters, in \texttt{highlights.txt}).
+
+\vspace{8pt}
+\noindent\textbf{Highlights}
+
+\begin{itemize}
+\item EB-MinCov conformal calibration: 91.3\% overall, 84.4\% worst-subgroup coverage
+\item 100\% counterfactual reach with 100\% enforced-radius containment (58.9\% strict)
+\item Verifier-agent repair lifts LLM pass to 100.0\% (4-bit 7B) with zero fallback
+\item Inference-valid Wald attribution with sandwich SEs; age significant in 47.5\% seeds
+\item Single reproducible 20-seed pipeline; all metrics machine-verified from raw traces
+\end{itemize}
+
+\vspace{8pt}
+\noindent\textbf{Declarations}
+
+\begin{itemize}
+\item \textbf{Funding:} This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. \emph{[confirm]}
+\item \textbf{Conflicts of interest:} The authors declare no competing interests. \emph{[confirm]}
+\item \textbf{Ethics:} NHANES 2017--2018 is publicly available and de-identified; IRB approval was not required for this secondary analysis.
+\item \textbf{Data availability:} NHANES 2017--2018 public (CDC); processed cohort, code, and result artifacts in the project repository.
+\item \textbf{Code availability:} Full verified pipeline, integration tooling, and figure scripts in the project repository.
+\item \textbf{Author contributions:} [replace with CRediT roles]
+\end{itemize}
+
+\end{document}

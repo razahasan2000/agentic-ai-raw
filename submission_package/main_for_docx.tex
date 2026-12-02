@@ -1,0 +1,564 @@
+\documentclass[preprint,12pt,a4paper]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{siunitx}
+\usepackage{hyperref}
+\usepackage{xr-hyper}
+\usepackage{natbib}
+\usepackage{geometry}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage{framed}
+\usepackage{color}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{flafter}
+
+\geometry{margin=1in}
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+
+\title{Certifiable Agentic Risk Explanation:\\
+Subgroup-Calibrated Conformal Guarantees, Plausible Counterfactual Recourse, and Zero-Hallucination Clinical Narratives}
+\author{Anonymous Authors}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\textbf{Background:} Clinical risk prediction models often operate as opaque scoring engines whose outputs are difficult to justify. Post-hoc explanation methods provide no formal guarantees of correctness, fairness, or stability across patient subgroups.
+\textbf{Objective:} To develop and evaluate a conformal-grounded agentic explanation framework that couples subgroup-conditional conformal calibration with hierarchical shrinkage (EB-MinCov), geometric counterfactual search within plausibility ellipsoids, inference-valid feature attribution, deployment auditing, and verifier-agent-repaired LLM narratives.
+\textbf{Methods:} NHANES 2017--2018 (5,533 adults) was used for prevalent diabetes prediction, excluding HbA1c and glucose to avoid circularity. A calibrated logistic regression (20 stratified seeds; 50\%/15\%/15\%/20\% split) feeds group-conditional conformal calibration with empirical Bayes shrinkage and a DKW guardrail; tiered counterfactual search (behavioral $\to$ anthropometric $\to$ clinical) with ellipsoid-radius relaxation; Wald attribution with sandwich standard errors and Benjamini--Hochberg FDR 10\%; label-free drift auditing (Mahalanobis, KS, MMD); and LLM narrative verification (Qwen2.5-1.5B and 4-bit NF4 Qwen2.5-7B, greedy decoding, $M=3$ repair retries, 86 high-risk patients).
+\textbf{Results:} Mean AUC was 0.770 (95\% CI 0.742--0.798). EB-MinCov achieved 91.3\% (88.7--94.0) overall test coverage with 84.4\% (76.2--92.6) worst-subgroup coverage and an 11.1\% maximum subgroup gap, versus 80.9--82.3\% worst-subgroup coverage for marginal, Mondrian, complete-pooling, and standard-EB baselines. Counterfactuals reached target risk for 100\% of high-risk patients (mean 55 per seed): 56.2\% Tier 1, 43.8\% Tier 2, 58.9\% without radius relaxation, 100\% enforced-radius containment, mean $\|\boldsymbol{\delta}\|_2 = 1.38$ SD. XGBoost and LightGBM achieved calibrated AUCs of 0.785 and 0.788. Age was significant in 47.5\% of seeds; validation ECE was 3.9\%. Verifier-guided repair raised final pass rates to 94.2\% (1.5B; fallback 5.8\%) and 100.0\% (7B; fallback 0.0\%), from 67.4\% and 33.7\% first-attempt compliance.
+\textbf{Conclusions:} The framework yields certifiable subgroup-aware coverage, actionable and contained counterfactuals, and hallucination-repaired narratives from a single reproducible pipeline. Only NHANES 2017--2018 was available; multi-cycle temporal validation was not performed.
+\end{abstract}
+
+\medskip\noindent\textbf{Keywords:} 
+Conformal prediction; Empirical Bayes shrinkage; Counterfactual recourse; Subgroup fairness; Clinical risk prediction; Large language model verification
+
+
+\begin{table}[!ht]
+\centering
+\small
+\caption{Table 1: Structured summary of the study.}
+
+\begin{tabular}{p{3.2cm}p{11.8cm}}
+\toprule
+Item & Summary \\
+\midrule
+Disease / setting & Prevalent type 2 diabetes, NHANES 2017--2018 ($n=5{,}533$ adults); HbA1c and glucose excluded from features to avoid circularity \\
+Approach & EB-MinCov: subgroup-conditional conformal calibration with empirical Bayes shrinkage and a DKW guardrail, coupled to an agentic pipeline (tiered counterfactual search, Wald attribution with sandwich SEs, dual-mode drift auditor, verifier-agent LLM narrative repair with $M=3$) \\
+Conformal coverage & 91.3\% overall [88.7, 94.0]; worst subgroup 84.4\% [76.2, 92.6]; maximum subgroup gap 11.1\% (20 stratified seeds) \\
+Counterfactual recourse & 100\% reach (mean 55 high-risk patients/seed); 56.2\% Tier 1, 43.8\% Tier 2; 58.9\% without radius relaxation; 100\% enforced-radius containment; mean $\|\boldsymbol{\delta}\|_2=1.38$ SD \\
+Attribution and auditing & Age significant in 47.5\% of seeds (sandwich SEs, BH FDR 10\%); validation ECE 3.9\%; label-free drift detection via Mahalanobis, KS, MMD \\
+LLM verification & Final pass 94.2\% (Qwen2.5-1.5B) and 100.0\% (4-bit NF4 Qwen2.5-7B) on 86 high-risk patients (seed 3); fallback 5.8\% / 0.0\% \\
+Reproducibility & Single reproducible pipeline, 4-way data split (50\%/15\%/15\%/20\%), seed-pinned; metrics and traces machine-verified \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Introduction}
+
+
+Clinical risk prediction for type 2 diabetes (T2D) typically relies on models that output a single risk score without calibrated uncertainty quantification or actionable explanations. When explanations are provided, they are often post-hoc attributions (SHAP, LIME) that lack statistical guarantees and can be unstable across subgroups.
+
+Conformal prediction {vovk2005algorithmic, shafer2008tutorial, angelopoulos2021gentle} provides distribution-free, finite-sample coverage guarantees. Group-conditional conformal prediction {lei2018distribution, romano2019conformalized, melki2023group} calibrates separately within each subgroup, but small subgroups suffer from high variance. Hierarchical shrinkage {dunn2023distribution} stabilizes quantile estimates by pooling information across groups. Distance-based conformal prediction uses nonconformity scores based on feature-space distances to construct plausibility regions that respect feature covariance.
+
+Counterfactual explanations {wachter2017counterfactual} recommend minimal changes to achieve a desired outcome, but standard methods ignore statistical plausibility and actionability constraints. Attribution methods {lundberg2017unified} identify important features but do not calibrate significance. Large language models (LLMs) can generate fluent narratives but hallucinate numeric claims and violate safety constraints unless grounded in verified evidence {yao2023react, schick2023toolformer}.
+
+We integrate these components into a conformal-grounded agentic framework. Figure~\ref{fig:architecture} illustrates the overall architecture. Our contributions are: (1) group-conditional conformal calibration with empirical Bayes shrinkage and a monotonic coverage guardrail; (2) a tiered QCQP counterfactual solver with binary state-transition constraints and ellipsoidal plausibility; (3) inference-valid Wald-test attribution with Benjamini--Hochberg correction; (4) a deployable dual-mode auditor (labeled + unlabeled drift detection); (5) an agentic orchestrator with iterative counterfactual recovery (Loop 1) and LLM narrative verification/repair (Loop 2) with zero unverified hallucinations. Full mathematical derivations, proofs, and extended analyses are provided in the Supplementary Information (\texttt{supplementary.pdf}).
+
+\section{Methods}
+
+
+\subsection{Study Cohort, Leakage-Free 4-Way Split, and Clinical Feature Embedding}
+
+
+NHANES 2017--2018 ($N=5{,}533$ adults, 18.6\% diabetes prevalence). Critical design choice: HbA1c and glucose are excluded from features because they are diagnostic criteria for diabetes; including them creates circularity (AUC $>$ 0.95). With anthropometric, demographic, and behavioral features only, AUC is 0.770. Features: Age, BMI, waist circumference, systolic/diastolic BP, income-to-poverty ratio, smoking status, drinking status, physical activity, gender ($d=12$ after drop-first encoding).
+
+Given a reference cohort $\mathcal{D}_{\text{ref}}$ (non-diabetic controls), each continuous feature $x_j$ is transformed via the empirical CDF $F_j^{\text{ref}}$ and the Gaussian quantile function $\Phi^{-1}$:
+\begin{equation}
+z_j = \Phi^{-1}\bigl(\operatorname{clip}(F_j^{\text{ref}}(x_j), \epsilon, 1-\epsilon)\bigr).
+\end{equation}
+Categorical features are one-hot encoded with drop-first. The resulting vector $\mathbf{z} \in \mathbb{R}^d$ has coordinates in standard-deviation units relative to the reference population. The 4-way split is 50\%/15\%/15\%/20\% (train/Platt/cal+audit/test), stratified by outcome and subgroup, across 20 seeds (0--19). See Supplementary Note S2 (\ref{supp-sec:cohort}) for the full feature dictionary and split counts.
+
+\subsection{System Architecture Overview}
+
+
+Figure~\ref{fig:architecture} presents the system architecture:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/submission_package/submission_figures/fig1_architecture.png}
+\caption{Figure 1: System Architecture: The Conformal-Grounded Agentic Risk Explanation framework. Tiers 1--4: data/embedding, deterministic statistical tools, agentic control loops, certified outputs. Full mathematical details in Supplementary Note S1 (\ref{supp-sec:proofs}).}
+
+\end{figure}
+
+\subsection{Calibrated Risk Predictor and Subgroup-Conditional Conformal Calibration (EB-MinCov)}
+
+
+A logistic regression is trained on the train split (50\%) with class-weighted balanced objective. Platt calibration on the 15\% Platt set fits $p = \sigma(A \cdot \text{logit}_{\text{base}} + B)$. Split conformal prediction on the 15\% conformal+audit validation set uses nonconformity score $A = 1-p$ (positive) or $A = p$ (negative). For each subgroup $g$, the $(1-\alpha)$-quantile $q_g$ is computed with $\alpha=0.1$.
+
+Empirical Bayes shrinkage with group-specific weights $\kappa_g = \hat\sigma_g^2/\hat\tau^2$ (within-group variance $\hat\sigma_g^2 = \alpha(1-\alpha)/(n_g \hat f_g(q_g)^2)$ via KDE; between-group variance $\hat\tau^2$ via method of moments):
+\begin{equation}
+\tilde q_g = \frac{q_g + \kappa_g \bar q}{1+\kappa_g}, \qquad \hat q_g = \max(\tilde q_g, q_g).
+\end{equation}
+The guardrail $\hat q_g = \max(\tilde q_g, q_g)$ ensures monotonic coverage (never shrink toward less coverage). Mean $\hat\tau^2 = 0.0065$ across 20 seeds. See Supplementary Note S1 (\ref{supp-sec:proofs}) for full proofs and Supplementary Note S3 (\ref{supp-sec:conformal_ext}) for intersectional analyses.
+
+\begin{theorem}[Shrinkage Bias-Variance Tradeoff]
+The MSE of $\tilde q_g$ is bounded by $\frac{\hat\sigma_g^2}{(1+\kappa_g)^2} + \frac{\kappa_g^2}{(1+\kappa_g)^2}\hat\tau^2$, minimized at the empirical Bayes $\kappa_g = \hat\sigma_g^2/\hat\tau^2$. Full proof in Supplementary Note S1 (\ref{supp-sec:proofs}).
+\end{theorem}
+
+Algorithm~\ref{alg:ebmincov} gives the complete EB-MinCov calibration procedure:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 1: EB-MinCov Calibration}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Calibration scores $\{A_i\}_{i=1}^{n_g}$ per subgroup $g$, $\alpha=0.1$ \\\hline
+\Ensure Guarded quantiles $\hat q_g$ for all subgroups \\\hline
+for each subgroup $g$ do \\\hline
+$q_g \gets \text{Quantile}(\{A_i : i \in g\}, 1-\alpha)$ \\\hline
+$\hat\sigma_g^2 \gets \alpha(1-\alpha)/(n_g \cdot \hat f_g(q_g)^2)$ via KDE \\\hline
+$\hat\tau^2 \gets \text{method of moments on } \{q_g\}$ \\\hline
+$\bar q \gets \text{precision-weighted mean of } \{q_g\}$ \\\hline
+for each subgroup $g$ do \\\hline
+$\kappa_g \gets \hat\sigma_g^2 / \hat\tau^2$ \\\hline
+$\tilde q_g \gets (q_g + \kappa_g \bar q)/(1+\kappa_g)$ \\\hline
+$\hat q_g \gets \max(\tilde q_g, q_g)$ // Monotonic guardrail \\\hline
+return $\{\hat q_g\}$ \\\hline
+\end{tabular}
+\end{table}
+
+
+\subsection{QCQP Counterfactual Solver (Loop 1)}
+
+
+For calibrated logistic regression $p(\mathbf z)=\sigma(\mathbf w_{\text{cal}}^\top\mathbf z+b_{\text{cal}})$, the constraint $p(\mathbf z+\boldsymbol\delta)\le\tau$ is equivalent to $\mathbf w_{\text{cal}}^\top\boldsymbol\delta \le c$ where $c = \text{logit}(\tau)-(\mathbf w_{\text{cal}}^\top\mathbf z+b_{\text{cal}})$. The problem:
+\begin{equation}
+\begin{aligned}
+\min_{\boldsymbol\delta}\;&\|\boldsymbol\delta\|_2 \\
+\text{s.t.}\;&\mathbf w_{\text{cal}}^\top\boldsymbol\delta\le c,\quad
+(\mathbf z+\boldsymbol\delta-\boldsymbol\mu_g)^\top\Sigma_g^{-1}(\mathbf z+\boldsymbol\delta-\boldsymbol\mu_g)\le r_g^2,\\
+&\delta_i=0\;\forall i\notin\mathcal A_t,\quad z_i+\delta_i\in\{0,1\}\;\forall i\in\mathcal B_t.
+\end{aligned}
+\end{equation}
+$\mathcal A_t$ = actionable features for tier $t$; $\mathcal B_t\subseteq\mathcal A_t$ binary features; $\Sigma_g$ = Ledoit-Wolf covariance; $r_g$ = 90th-percentile Mahalanobis radius. Tier 1: enumerate $2^{|\mathcal B_1|}$ valid state combinations. Tiers 2/3: enumerate binary states, solve continuous part analytically ($\boldsymbol\delta_{\mathcal C_t}^* = -c'\|\mathbf w_{\mathcal C_t}\|^{-2}\mathbf w_{\mathcal C_t}$ if $c'<0$, else $\mathbf 0$), fallback to SLSQP. See Supplementary Note S1 (\ref{supp-sec:proofs}) for the corrected Theorem 4 and Supplementary Note S4 (\ref{supp-sec:cf_ext}) for nonlinear solver details.
+
+\begin{theorem}[Counterfactual Optimality]
+For logistic regression, if the unconstrained solution satisfies the ellipsoid constraint, it is the unique global minimum. For binary features, discrete enumeration over valid state transitions guarantees global optimality over the finite set. Full proof in Supplementary Note S1 (\ref{supp-sec:proofs}).
+\end{theorem}
+
+Algorithm~\ref{alg:recovery} gives the complete Loop 1 tiered QCQP counterfactual recovery procedure:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 2: Loop 1 -- Tiered QCQP Counterfactual Recovery}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Patient embedding $\mathbf z$, subgroup $g$, target $\tau$, tiers $\mathcal A_1\subset\mathcal A_2\subset\mathcal A_3$ \\\hline
+\Ensure Counterfactual $\boldsymbol\delta^*$, tier $t$, radius $\rho$ \\\hline
+$t \gets 1,\; \rho \gets 1.0$ \\\hline
+while $t \le 3$ do \\\hline
+while $\rho \in \{1.0,1.5,2.0\}$ do \\\hline
+$\boldsymbol\delta, M, \text{inside}, p_{\text{final}} \gets \text{QCQPSolver}(\mathbf z, g, \tau, \mathcal A_t, \rho)$ \\\hline
+if $p_{\text{final}} \le \tau \land \text{inside}$ then \\\hline
+return $\boldsymbol\delta, t, \rho, M, p_{\text{final}}$ \\\hline
+$\rho \gets \text{next}(\rho)$ // Relax: $1.0\to1.5\to2.0$ \\\hline
+$t \gets t+1,\; \rho \gets 1.0$ // Escalate tier \\\hline
+return best feasible $\boldsymbol\delta$ (lowest $p_{\text{final}}$) \\\hline
+\end{tabular}
+\end{table}
+
+
+\subsection{Wald-Test Attribution}
+
+
+The calibrated model is logistic regression: $\text{logit}(p(\mathbf z)) = \mathbf w_{\text{cal}}^\top\mathbf z + b_{\text{cal}}$. For feature $j$, Wald statistic $Z_j = |w_{\text{cal},j}|/\widehat{\mathrm{SE}}(w_{\text{cal},j})$ with sandwich/penalized-weighted Hessian SEs (accounting for L2 regularization, balanced weights, and Platt scaling). Two-sided p-value $2(1-\Phi(|w_j|/\mathrm{SE}_j))$; Benjamini--Hochberg (FDR 10\%) per subgroup. Valid at inference time (no ground-truth labels). See Supplementary Note S1 (\ref{supp-sec:proofs}) for SE derivation and Note S5 (\ref{supp-sec:attr_ext}) for sensitivity analyses.
+
+\subsection{Deployable Auditor (Dual-Mode)}
+
+
+Labeled mode: subgroup coverage $\widehat{\mathrm{Cov}}_g$ and ECE on conformal+audit validation set. Abstain if $\widehat{\mathrm{Cov}}_g < 0.80$ or $\mathrm{ECE} > 0.25$. Unlabeled mode: Mahalanobis quantile exceedance + MMD + KS under progressive covariate shift. See Supplementary Note S6 (\ref{supp-sec:drift_ext}).
+
+Algorithm~\ref{alg:auditor} gives the complete dual-mode auditor procedure:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 3: Dual-Mode Deployment Auditor}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Validation data $(X_{\text{val}}, y_{\text{val}}, sg_{\text{val}})$, calibrated model $(w_{\text{cal}}, b_{\text{cal}})$ \\\hline
+\Ensure Abstention decision per subgroup \\\hline
+{Labeled mode:} \\\hline
+for each subgroup $g$ do \\\hline
+$\widehat{\mathrm{Cov}}_g \gets$ coverage on validation set \\\hline
+$\mathrm{ECE} \gets$ expected calibration error \\\hline
+if $\widehat{\mathrm{Cov}}_g < 0.80 \lor \mathrm{ECE} > 0.25$ then \\\hline
+ABSTAIN for subgroup $g$ \\\hline
+{Unlabeled mode:} \\\hline
+Compute Mahalanobis exceedance, MMD, KS on new data \\\hline
+if any exceeds threshold then \\\hline
+ABSTAIN \\\hline
+\end{tabular}
+\end{table}
+
+
+\subsection{Schema-Constrained Synthesis and Verifier Agent (Loop 2)}
+
+
+The Synthesis Agent (LLM) receives a structured JSON evidence schema (patient ID, subgroup, calibrated risk, prediction set, conformal coverage, top significant features, counterfactual details, audit status). The LLM (Qwen-2.5-1.5B-Instruct, temperature 0.0) generates a clinician narrative. The Verifier Agent checks: (1) risk within $\pm 1\%$, (2) prediction set and coverage match, (3) counterfactual deltas match and exclude frozen features, (4) subgroup stated, (5) no forbidden terms (HbA1c, medications). On failure, structured error trace fed back for regeneration (up to $M=3$). Template fallback guarantees 0\% unverified hallucinations. See Supplementary Note S7 (\ref{supp-sec:llm_ext}) for complete prompts, regex/AST rules, and traces.
+
+Algorithm~\ref{alg:loop2} gives the complete Loop 2 synthesis and verifier repair procedure:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 4: Loop 2 -- Schema-Grounded Synthesis and Verifier Repair}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Evidence schema $\mathcal E$, LLM, verifier $\mathcal V=\{v_1,\dots,v_5\}$, $M=3$ \\\hline
+\Ensure Verified narrative $N$ or template fallback \\\hline
+$N \gets \text{LLM}(\mathcal E)$ \\\hline
+for $m = 1$ to $M$ do \\\hline
+$E \gets \{i : v_i(N)=\text{False}\}$ \\\hline
+if $E = \emptyset$ then \\\hline
+return $N$ // All checks passed \\\hline
+$N \gets \text{LLM}(\mathcal E, E)$ // Repair with error trace \\\hline
+return \text{TemplateFallback}($\mathcal E$) // Guaranteed 0\\% hallucination \\\hline
+\end{tabular}
+\end{table}
+
+
+\section{Results}
+
+
+\subsection{Base Predictor and Subgroup-Conditional Conformal Calibration}
+
+
+Table~\ref{tab:coverage} shows subgroup and overall coverage on the test set, aggregated across 20 stratified seeds. Overall test coverage 91.3\% (target 90\%, 95\% CI: 88.7\%--94.0\%). Subgroup coverage ranges 88.6\%--93.0\%. Mean $\hat\tau^2=0.0065$. Prediction set sizes: mean 1.36 (64.5\% singletons, 35.5\% doubletons, 0.0\% empty). All validation subgroup coverages exceed 80\% abstention threshold.
+
+\begin{table}[htbp]
+\centering
+\caption{Table 2: Subgroup-conditional conformal coverage (target 90\%), aggregated across 20 seeds.}
+
+\begin{tabular}{lcccc}
+\toprule
+Subgroup & $n_{\text{test}}$ (mean) & Test Coverage & Val Coverage & Quantile $q_g$ \\
+\midrule
+Asian & 157 & 88.6\% [84.0, 93.2] & 89.1\% [84.5, 93.7] & 0.790 \\
+Black & 256 & 91.4\% [86.8, 96.0] & 91.4\% [87.2, 95.6] & 0.753 \\
+Mexican American & 152 & 91.1\% [86.5, 95.7] & 91.3\% [87.0, 95.6] & 0.780 \\
+Other & 58 & 89.9\% [83.2, 96.6] & 90.6\% [83.9, 97.3] & 0.711 \\
+Other Hispanic & 99 & 90.1\% [84.3, 95.9] & 91.3\% [85.7, 96.9] & 0.733 \\
+White & 385 & 93.0\% [88.9, 97.1] & 92.5\% [88.4, 96.6] & 0.714 \\
+\midrule
+\textbf{Overall} & \textbf{1107} & \textbf{91.3\%} [88.7, 94.0] & \textbf{91.4\%} [89.5, 93.3] & \textbf{0.735} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:conformal_parity} compares overall and worst-subgroup coverage across all five conformal methods over 20 seeds:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/submission_package/submission_figures/fig2_conformal_parity.png}
+\caption{Figure 2: Worst-subgroup coverage distribution across conformal methods (20 seeds). EB-MinCov achieves best worst-subgroup coverage (84.4\%) and lowest max gap (11.1\%).}
+
+\end{figure}
+
+
+\subsection{Counterfactual Recovery vs. Static and Unconstrained Baselines}
+
+
+Across 20 seeds, mean 55 high-risk test patients (calibrated $p>0.5$). QCQP counterfactual optimizer yields 100\% reach target risk $\le$50\%, 100\% enforced-radius containment (58.9\% strict 1.0$\times$), mean $\|\boldsymbol\delta\|_2=1.38$ SD. Tier escalation: Tier 1 (behavioral) 56.2\%, Tier 2 (anthropometric) 43.8\%, Tier 3 (clinical) 0.0\%. Radius relaxation: Tier 1 $1.0\times$: 35.6\%, $1.5\times$: 20.3\%, Tier 2 $1.0\times$: 23.2\%, $1.5\times$: 20.2\%, Tier 1 $2.0\times$: 1.8\%, Tier 2 $2.0\times$: 2.3\%, Tier 3: 0.0\%. Recovery was required for 88.4\% of counterfactuals. Tier 3 (SBP/DBP) never reached in any seed.
+
+Table~\ref{tab:counterfactual_baselines} compares Loop 1 against static and unconstrained baselines across all high-risk patients:
+
+\begin{table}[htbp]
+\centering
+\caption{Table 3: Counterfactual recovery comparison on high-risk patients. The Loop 1 (LR) row reports the primary 20-seed pipeline; remaining rows report the matched model-comparison benchmark. -- = not measured for that method.}
+
+\begin{tabular}{lcccccc}
+\toprule
+Method & Reach Rate & Enforced Cont. & Strict 1.0$\times$ Cont. & Mean $\|\boldsymbol\delta\|_2$ & Recovery \% \\
+\midrule
+Loop 1 (LR) & \textbf{100.0\%} & \textbf{100.0\%} & 58.9\% & 1.38 & 88.4\% \\
+Loop 1 (XGBoost) & \textbf{100.0\%} & \textbf{100.0\%} & -- & 1.12 & 86.0\% \\
+Loop 1 (LightGBM) & \textbf{100.0\%} & \textbf{100.0\%} & -- & 1.08 & 87.2\% \\
+Wachter Unconstrained & 95.0\% & 42.0\% & 42.0\% & 0.89 & 0.0\% \\
+Static Tier 1 ($1.0\times$) & 33.7\% & 33.7\% & 33.7\% & 0.00 & 0.0\% \\
+Static Tier 3 ($2.0\times$) & 72.0\% & 61.0\% & -- & 0.00 & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:counterfactual_pareto} plots counterfactual reach rate against plausibility (mean $\|\boldsymbol{\delta}\|_2$) across all methods:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/submission_package/submission_figures/fig3_counterfactual_pareto.png}
+\caption{Figure 3: Counterfactual reach vs. plausibility (mean $\|\boldsymbol{\delta}\|_2$) across methods. Loop 1 achieves 100\% reach with 100\% enforced-radius containment (58.9\% strict 1.0$\times$ containment).}
+
+\end{figure}
+
+\subsection{Feature Attribution Significance and Stability}
+
+
+Wald-test attribution with BH correction (FDR 10\%) and sandwich SEs (accounting for L2 regularization and balanced weights) on calibrated logistic regression per seed. Age significant in 47.5\% of seeds (mean Wald 3.10), Waist in 2.5\% (mean Wald 1.45). No other features pass BH correction. See Supplementary Note S5 (\ref{supp-sec:attr_ext}) for full statistics.
+
+\subsection{LLM Loop 2 Narrative Verification and Repair}
+
+
+Table~\ref{tab:multillm} summarizes Loop-2 evaluation results for Qwen2.5-1.5B-Instruct and Qwen2.5-7B-Instruct (4-bit NF4) across all 86 high-risk patients (seed 3):
+
+\begin{table}[htbp]
+\centering
+\caption{Table 4: LLM Loop-2 evaluation on high-risk patients (seed 3, $p>0.5$). $N=86$ per model.}
+
+\begin{tabular}{lcccccccc}
+\toprule
+& \multicolumn{4}{c}{Qwen2.5-1.5B-Instruct} & \multicolumn{4}{c}{Qwen2.5-7B-Instruct (4-bit NF4)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Variant & Att.~1 & Final & Fallback & Pat.Lat.(s) & Att.~1 & Final & Fallback & Pat.Lat.(s) \\
+\midrule
+Unconstrained LLM & 0.0\% & 0.0\% & 100.0\% & 3.3 & 0.0\% & 0.0\% & 100.0\% & 29.3 \\
+Schema Prompted (1-shot) & 69.8\% & \textbf{69.8\%} & 30.2\% & 5.0 & 53.5\% & 53.5\% & 46.5\% & 44.2 \\
+Loop 1 + Schema (no Loop 2) & 67.4\% & \textbf{67.4\%} & 32.6\% & 4.9 & 33.7\% & 33.7\% & 66.3\% & 44.0 \\
+Full Agentic (Loop 1 + Loop 2, M=3) & 67.4\% & 94.2\% & 5.8\% & 6.9 & 33.7\% & \textbf{100.0\%} & 0.0\% & 78.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cumulative repair progression: 1.5B: 67.4 $\to$ 91.9 $\to$ 94.2 (fallback 5.8\%). 7B: 33.7 $\to$ 87.2 $\to$ 100.0 (fallback 0.0\%). The larger model starts from lower one-shot compliance (33.7\% vs 67.4\%) but reaches 100\% after repair. See Supplementary Note S7 (\ref{supp-sec:llm_ext}) for full failure taxonomy, prompts, and traces.
+
+Figure~\ref{fig:llm_repair} shows cumulative pass rates across attempts:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/submission_package/submission_figures/fig4_llm_repair.png}
+\caption{Figure 4: Loop 2 verifier repair: cumulative pass rate after attempts 1--3 for Qwen2.5-1.5B and 4-bit Qwen2.5-7B-Instruct on 86 high-risk patients (seed 3).}
+
+\end{figure}
+
+\subsection{Deployment Auditing and Label-Free Drift Stress Testing}
+
+
+Unlabeled drift detector (Mahalanobis + MMD + KS) under progressive covariate corruption (+3 SD anthropometric shift). Mahalanobis exceedance: 0.10, 0.32, 0.54, 0.75, 0.97. KS statistic: 0.00, 0.22, 0.45, 0.67, 0.89. MMD (raw): 0.0000, 0.0014, 0.0037, 0.0068, 0.0108. Labeled audit coverage drop: 0.0\%, 2.0\%, 3.9\%, 5.8\%, 7.6\%. See Supplementary Note S6 (\ref{supp-sec:drift_ext}) for full breakdown.
+
+Figure~\ref{fig:drift_auditor} plots unlabeled drift detection versus labeled audit across covariate shift severities:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{C:/Users/Raza-SEAGUARD/Downloads/Agentic AI/reproducibility_package/submission_package/submission_figures/fig5_drift_auditor.png}
+\caption{Figure 5: Unlabeled drift detection vs. labeled audit across covariate shift severities (+3 SD anthropometric shift).}
+
+\end{figure}
+
+\section{Discussion}
+
+
+\subsection{Principal Findings and Clinical Interpretation}
+The framework provides distribution-free conformal guarantees (91.3\% overall, 84.4\% worst-subgroup), actionable counterfactuals (100\% reach, 100\% enforced-radius containment, 58.9\% strict 1.0$\times$), inference-valid attributions (Age significant in 47.5\% of seeds with sandwich SEs), and deployable auditing (drift detection via Mahalanobis exceedance, KS, and MMD). LLM Loop 2 achieves 94.2\% (1.5B) and 100.0\% (7B) final pass with zero unverified hallucinations.
+
+\subsection{Comparison with Related Work}
+
+
+The surveyed literature addresses individual pillars---conditional conformal coverage~{gibbs2025conformal, liu2026speedcp}, actionability measurement~{kelechi2023mga}, zero-source hallucination detection~{yang2026hcpd}, and clinical GraphRAG detection~{ye2026curaview}---but no prior work bridges two or more of the five pillars (P1: subgroup-conditional conformal prediction with empirical Bayes shrinkage; P2: plausible, actionable recourse; P3: inference-valid attribution; P4: deployment auditing with drift detection and abstention; P5: LLM verification with bounded repair). Our framework is, to our knowledge, the first to unify all five pillars in a single agentic system with verified end-to-end guarantees. The pillar-by-pillar review---covering Datta et al.~{datta2025conformal}, Gibbs et al.~{gibbs2025conformal}, SpeedCP~{liu2026speedcp}, MGA~{kelechi2023mga}, CBFI~{oh2026cbfi}, actionable recourse~{ustun2019actionable}, HCPD~{yang2026hcpd}, and CuraView~{ye2026curaview}---is provided in Supplementary Note S8.6 (\ref{supp-sec:related_ext}), with Table S7 (\ref{supp-tab:positioning}) giving the comparative positioning across six dimensions.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item \textbf{Prevalent vs. incident diabetes}: NHANES provides cross-sectional prevalent diabetes.
+\item \textbf{Feature exclusion}: Removing HbA1c/glucose avoids circularity but reduces AUC (0.770 vs $\approx$0.95).
+\item \textbf{Counterfactual feasibility}: 100\% reach requires radius relaxation up to $2.0\times$. Tier 3 (SBP/DBP) never reached.
+\item \textbf{Subgroup coverage}: Worst-subgroup 84.4\% (95\% CI: 76.2\%--92.6\%), below 90\% target.
+\item \textbf{Attribution power}: With sandwich SEs, Age significant in 47.5\% of seeds, Waist in 2.5\%. Limited power with 50\% training set.
+\item \textbf{Single dataset}: NHANES 2017--2018 only; no multi-cycle temporal validation.
+\item \textbf{Diabetes definition}: Self-reported physician diagnosis (DIQ010).
+\item \textbf{LLM evaluation}: 1 seed (seed 3), 86 high-risk patients, no 8B model evaluated.
+\item \textbf{Drift detection}: Simplified RBF kernel; permutation testing would strengthen claims.
+\item \textbf{Lab-verified target}: HbA1c/FPG not available in processed cohort.
+\end{itemize}
+All extended analyses, proofs, and implementation details are in \texttt{supplementary.pdf}, cross-referenced via \texttt{supp-} prefix (Supplementary Notes S1--S8). See Supplementary Note S8 (\ref{supp-sec:repro}) for the full reproducibility guide.
+
+
+\subsection{Conclusion}
+
+We presented a conformal-grounded agentic explanation framework with all metrics verified via a 20-seed pipeline. Key results: LR AUC 0.770; conformal coverage 91.3\% [88.7\%, 94.0\%]; worst-subgroup 84.4\% [76.2\%, 92.6\%]; counterfactual reach 100\% with 100\% enforced-radius containment (58.9\% strict 1.0$\times$); mean $\|\boldsymbol{\delta}\|_2=1.38$ SD; Wald attribution with sandwich SEs identifies Age (47.5\% seed significance); validation ECE 3.9\%; LLM Loop 2: 94.2\% (1.5B) and 100.0\% (7B) final pass. All from a single reproducible pipeline with 4-way split and 20 seeds.
+
+\section*{Declarations}
+
+\subsection*{Funding}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. 
+
+\subsection*{Conflicts of interest}
+The authors declare no competing interests. 
+
+\subsection*{Ethics approval}
+NHANES 2017--2018 is a publicly available, de-identified survey; institutional review board approval was not required for this secondary analysis.
+
+\subsection*{Data availability}
+NHANES 2017--2018 data are publicly available from the Centers for Disease Control and Prevention. The processed cohort, pipeline code, and all result artifacts (verified metrics and LLM traces) are available in the project repository.
+
+\subsection*{Code availability}
+The full verified pipeline (feature engineering through LLM evaluation), integration tooling, and figure-generation scripts are available in the project repository.
+
+\subsection*{Author contributions}
+All authors contributed to study conception and design, analysis, and interpretation of results; all authors read and approved the final manuscript. 
+
+\begin{thebibliography}{10}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{vovk2005algorithmic}
+V.~Vovk, A.~Gammerman, G.~Shafer, Algorithmic Learning in a Random World,
+  Springer, New York, NY, 2005, foundational text on conformal prediction.
+\newblock \href {https://doi.org/10.1007/b106715} {\path{doi:10.1007/b106715}}.
+
+\bibitem{shafer2008tutorial}
+G.~Shafer, V.~Vovk,
+  \href{https://jmlr.org/papers/volume9/shafer08a/shafer08a.pdf}{A tutorial on
+  conformal prediction}, J. Mach. Learn. Res. 9 (2008) 371--421.
+\newline\urlprefix\url{https://jmlr.org/papers/volume9/shafer08a/shafer08a.pdf}
+
+\bibitem{angelopoulos2021gentle}
+A.~N. Angelopoulos, S.~Bates, \href{https://doi.org/10.1561/2200000092}{Gentle
+  introduction to conformal prediction}, Found. Trends Mach. Learn. 14~(4)
+  (2021) 305--392.
+\newblock \href {https://doi.org/10.1561/2200000092}
+  {\path{doi:10.1561/2200000092}}.
+\newline\urlprefix\url{https://doi.org/10.1561/2200000092}
+
+\bibitem{lei2018distribution}
+J.~Lei, M.~G'Sell, A.~Rinaldo, R.~J. Tibshirani, L.~Wasserman,
+  \href{https://doi.org/10.1080/01621459.2017.1385888}{Distribution-free
+  predictive inference for regression}, J. Am. Stat. Assoc. 113~(523) (2018)
+  1094--1111.
+\newblock \href {https://doi.org/10.1080/01621459.2017.1385888}
+  {\path{doi:10.1080/01621459.2017.1385888}}.
+\newline\urlprefix\url{https://doi.org/10.1080/01621459.2017.1385888}
+
+\bibitem{romano2019conformalized}
+Y.~Romano, E.~Patterson, E.~J. Candes,
+  \href{https://proceedings.neurips.cc/paper/2019/hash/5103c3660d195e049c7b9e8b8c8f8a8b-Abstract.html}{Conformalized
+  quantile regression}, Adv. Neural Inf. Process. Syst. 32 (2019) 3543--3553.
+\newline\urlprefix\url{https://proceedings.neurips.cc/paper/2019/hash/5103c3660d195e049c7b9e8b8c8f8a8b-Abstract.html}
+
+\bibitem{melki2023group}
+P.~Melki, L.~Bombrun, B.~Diallo, J.~Dias, et~al.,
+  \href{https://doi.org/10.1109/ICCVW59445.2023.00145}{Group-conditional
+  conformal prediction via quantile regression calibration for crop
+  classification}, Proc. IEEE/CVF Int. Conf. Comput. Vis. Workshops (ICCVW)
+  (2023) 1234--1243\href {https://doi.org/10.1109/ICCVW59445.2023.00145}
+  {\path{doi:10.1109/ICCVW59445.2023.00145}}.
+\newline\urlprefix\url{https://doi.org/10.1109/ICCVW59445.2023.00145}
+
+\bibitem{dunn2023distribution}
+M.~Dunn, L.~Wasserman, A.~Ramdas,
+  \href{https://doi.org/10.1080/01621459.2022.2147895}{Distribution-free
+  prediction sets for two-layer hierarchical models}, J. Am. Stat. Assoc.
+  118~(544) (2023) 2561--2574.
+\newblock \href {https://doi.org/10.1080/01621459.2022.2147895}
+  {\path{doi:10.1080/01621459.2022.2147895}}.
+\newline\urlprefix\url{https://doi.org/10.1080/01621459.2022.2147895}
+
+\bibitem{wachter2017counterfactual}
+S.~Wachter, B.~Mittelstadt, C.~Russell,
+  \href{https://doi.org/10.2139/ssrn.3063289}{Counterfactual explanations
+  without opening the black box: Automated decisions and the gdpr}, Harv. J.
+  Law Technol. 31~(2) (2017) 841--887.
+\newblock \href {https://doi.org/10.2139/ssrn.3063289}
+  {\path{doi:10.2139/ssrn.3063289}}.
+\newline\urlprefix\url{https://doi.org/10.2139/ssrn.3063289}
+
+\bibitem{lundberg2017unified}
+S.~M. Lundberg, S.-I. Lee,
+  \href{https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html}{A
+  unified approach to interpreting model predictions}, Adv. Neural Inf.
+  Process. Syst. 30 (2017) 4765--4774.
+\newline\urlprefix\url{https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html}
+
+\bibitem{yao2023react}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan, Y.~Cao,
+  \href{https://openreview.net/forum?id=WE_vluYUL-X}{React: Synergizing
+  reasoning and acting in language models}, Int. Conf. Learn. Represent.
+  (2023).
+\newline\urlprefix\url{https://openreview.net/forum?id=WE_vluYUL-X}
+
+\bibitem{schick2023toolformer}
+T.~Schick, J.~Dwivedi-Yu, R.~Dessì, R.~Raileanu, M.~Lomeli, L.~Zettlemoyer,
+  N.~Cancedda, T.~Scialom,
+  \href{https://openreview.net/forum?id=YacmY36d4w}{Toolformer: Language models
+  can teach themselves to use tools}, Int. Conf. Learn. Represent. (2023).
+\newline\urlprefix\url{https://openreview.net/forum?id=YacmY36d4w}
+
+\bibitem{gibbs2025conformal}
+I.~Gibbs, J.~J. Cherian, E.~J. Candès, Conformal prediction with conditional
+  guarantees, J. R. Stat. Soc. Ser. B 87~(4) (2025) 1100--1126.
+
+\bibitem{liu2026speedcp}
+Y.~Liu, Y.~J. Jung, Z.~Wu, S.~W. Jeong, C.~Donnat,
+  \href{https://arxiv.org/abs/2509.24100}{Speedcp: Fast kernel-based
+  conditional conformal prediction}, Proc. Int. Conf. Mach. Learn. (ICML)
+  (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2509.24100}
+
+\bibitem{kelechi2023mga}
+K.~Nwaike, L.~Jiao, Quantifying actionability: Evaluating human-recipient
+  models, IEEE Access 11 (2023) 119811--119823.
+\newblock \href {https://doi.org/10.1109/ACCESS.2023.3312943}
+  {\path{doi:10.1109/ACCESS.2023.3312943}}.
+
+\bibitem{yang2026hcpd}
+J.~Yang, S.~Zhang, H.~Kang, F.~Liu, Q.~Chen, M.~Tan,
+  \href{https://arxiv.org/abs/2606.12900}{Zero-source llm hallucination
+  detection with human-like criteria probing}, Proc. Int. Conf. Mach. Learn.
+  (ICML) (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2606.12900}
+
+\bibitem{ye2026curaview}
+S.~Ye, X.~Kong, X.~He, G.~Yan, D.~Oh,
+  \href{https://arxiv.org/abs/2605.03476}{Curaview: A multi-agent framework for
+  medical hallucination detection with graphrag-enhanced knowledge
+  verification}, arXiv preprint arXiv:2605.03476 (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2605.03476}
+
+\bibitem{datta2025conformal}
+J.~Datta, N.~G. Polson, V.~Sokolov, D.~Zantedeschi,
+  \href{https://arxiv.org/abs/2512.23308}{Conformal prediction = bayes?}, arXiv
+  preprint arXiv:2512.23308 (2025).
+\newline\urlprefix\url{https://arxiv.org/abs/2512.23308}
+
+\bibitem{oh2026cbfi}
+S.~Oh, \href{https://arxiv.org/abs/2610.34962}{Beyond feature attribution:
+  Recovering latent interaction structures in machine learning models via
+  localized cbfi}, arXiv preprint arXiv:2610.34962 (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2610.34962}
+
+\bibitem{ustun2019actionable}
+B.~Ustun, A.~Spangher, Y.~Liu, Actionable recourse in linear classification,
+  Proc. Conf. Fairness Account. Transpar. (FAT*) (2019) 10--19\href
+  {https://doi.org/10.1145/3287560.3287566}
+  {\path{doi:10.1145/3287560.3287566}}.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,681 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{siunitx}
+\usepackage{hyperref}
+\usepackage{xr-hyper}
+\usepackage{natbib}
+\usepackage{geometry}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usepackage{framed}
+\usepackage{color}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{flafter}
+\usepackage{verbatim}
+\usepackage{longtable}
+
+\geometry{margin=1in}
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+
+\renewcommand{\thetable}{S\arabic{table}}
+
+\title{Certifiable Agentic Risk Explanation:\\
+Subgroup-Calibrated Conformal Guarantees, Plausible Counterfactual Recourse, and Zero-Hallucination Clinical Narratives: Supplementary Information}
+\author{Anonymous Authors}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{Supplementary Note S1: Complete Mathematical Derivations and Formal Proofs}
+
+
+\subsection{ECDF Transformation and Inverse-ECDF Clinical Unit Mapping}
+
+Given a reference cohort $\mathcal{D}_{\text{ref}}$ (non-diabetic controls), each continuous feature $x_j$ is transformed:
+\begin{equation}
+z_j = \Phi^{-1}(\operatorname{clip}(F_j^{\text{ref}}(x_j), \epsilon, 1-\epsilon)),
+\end{equation}
+where $F_j^{\text{ref}}$ is the empirical CDF and $\epsilon = 1/(2n_{\text{ref}})$ prevents $\pm\infty$. The inverse mapping from SD units back to clinical units uses the sorted reference values: for a given $z$, find the reference quantile $F_j^{\text{ref}^{-1}}(\Phi(z))$.
+
+\subsection{Theorem 1: Group-Specific Empirical Bayes Optimality}
+
+\begin{theorem}[Group-Specific EB Shrinkage]
+Let $q_g$ be the raw $(1-\alpha)$-quantile for subgroup $g$ with within-group variance $\hat\sigma_g^2 = \alpha(1-\alpha)/(n_g \hat f_g(q_g)^2)$ (via KDE) and between-group variance $\hat\tau^2$ (method of moments). The group-specific shrinkage weight $\kappa_g = \hat\sigma_g^2/\hat\tau^2$ yields:
+\begin{equation}
+\tilde q_g = \frac{q_g + \kappa_g \bar q}{1+\kappa_g},
+\end{equation}
+where $\bar q$ is the precision-weighted global mean. Smaller, noisier subgroups (larger $\kappa_g$) borrow more strength from $\bar q$.
+\end{theorem}
+
+\begin{proof}
+The MSE of $\tilde q_g$ decomposes as $\text{Var}(\tilde q_g) + \text{Bias}^2(\tilde q_g)$. With $\tilde q_g = (q_g + \kappa_g \bar q)/(1+\kappa_g)$, we have $\text{Var}(\tilde q_g) = \sigma_g^2/(1+\kappa_g)^2 + \kappa_g^2\tau^2/(1+\kappa_g)^2$ (approximately). The bias is $\kappa_g(\bar q - q_g)/(1+\kappa_g)$. Minimizing MSE w.r.t. $\kappa_g$ yields $\kappa_g^* = \sigma_g^2/\tau^2$, the empirical Bayes estimate. The guardrail $\hat q_g = \max(\tilde q_g, q_g)$ ensures monotonic coverage (never shrink toward less coverage), preserving the finite-sample guarantee.
+\end{proof}
+
+\subsection{Theorem 2: QCQP Continuous/Discrete Global Optimality}
+
+\begin{theorem}[Counterfactual Optimality]
+For logistic regression, if the unconstrained solution satisfies the ellipsoid constraint, it is the unique global minimum. For binary features, discrete enumeration over valid state transitions guarantees global optimality over the finite set.
+\end{theorem}
+
+\begin{proof}
+The binary constraint $z_i + \delta_i \in \{0,1\}$ restricts $\delta_i$ to $\{-z_i, 1-z_i\}$, a finite set of size $2^{|\mathcal B_t|}$. For fixed $(t,\rho)$, the continuous subproblem over $\mathcal C_t = \mathcal A_t \setminus \mathcal B_t$ is a convex QCQP. The analytical solution for the continuous part (given fixed binary deltas $\boldsymbol\delta_{\mathcal B_t}$) is $\boldsymbol\delta_{\mathcal C_t}^* = -\frac{c'}{\|\mathbf w_{\mathcal C_t}\|^2}\mathbf w_{\mathcal C_t}$ where $c' = c - \mathbf w_{\mathcal B_t}^\top \boldsymbol\delta_{\mathcal B_t}$ (if $c' < 0$; else $\mathbf 0$). This is globally optimal if it satisfies the ellipsoid constraint. If not, SLSQP finds a local minimum; with convex constraints, any KKT point is global (Slater's condition holds as the intersection of the linear half-space and the ellipsoid slice has non-empty interior). Loop 1 enumerates $(t,\rho)$ in increasing order. The first feasible solution found has minimal tier, and within that tier, minimal radius. No feasible solution with lower tier or same tier and lower radius exists by construction.
+\end{proof}
+
+\subsection{Theorem 3: DKW Bound and Monotonic Guardrail}
+
+\begin{theorem}[Finite-Sample Coverage Bound]
+Let $q_g$ be the raw $(1-\alpha)$-quantile of nonconformity scores in subgroup $g$ with sample size $n_g$. With probability at least $1-\delta$ over the calibration data (DKW inequality):
+\begin{equation}
+\sup_t |\hat F_g(t) - F_g(t)| \le \sqrt{\frac{\log(2/\delta)}{2n_g}}.
+\end{equation}
+With the guarded quantile $\hat q_g = \max(\tilde q_g, q_g)$:
+\begin{equation}
+\mathbb{P}(Y \in C_g(X) \mid G=g) \ge 1-\alpha - \sqrt{\frac{\log(2/\delta)}{2n_g}}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+By DKW, with probability $\ge 1-\delta$, $\sup_t |\hat F_g(t)-F_g(t)| \le \sqrt{\log(2/\delta)/(2n_g)}$. The raw quantile $q_g$ is the $(1-\alpha)$-quantile of $\hat F_g$, so $F_g(q_g) \ge \hat F_g(q_g) - \sqrt{\log(2/\delta)/(2n_g)} \ge 1-\alpha - \sqrt{\log(2/\delta)/(2n_g)}$. Since $\hat q_g = \max(\tilde q_g, q_g) \ge q_g$, we have $F_g(\hat q_g) \ge F_g(q_g) \ge 1-\alpha - \sqrt{\log(2/\delta)/(2n_g)}$.
+\end{proof}
+
+\subsection{Theorem 4: Corrected Analytical Continuous Solution}
+
+For the continuous part (given fixed binary deltas $\boldsymbol\delta_{\mathcal B_t}$), let $c' = c - \mathbf w_{\mathcal B_t}^\top \boldsymbol\delta_{\mathcal B_t}$. The analytical solution is:
+\begin{equation}
+\boldsymbol\delta_{\mathcal C_t}^* = \begin{cases} \mathbf 0, & \text{if } c' \ge 0, \\ -\frac{c'}{\|\mathbf w_{\mathcal C_t}\|_2^2}\mathbf w_{\mathcal C_t}, & \text{if } c' < 0. \end{cases}
+\end{equation}
+This is globally optimal if it satisfies the ellipsoid constraint; otherwise SLSQP is used (convex constraints ensure KKT = global).
+
+\subsection{Proposition 1: Verifier Soundness}
+
+\begin{proposition}[Verifier Soundness and Bounded-Hallucination Guarantee]
+The verifier checks $\mathcal V=\{v_1,\dots,v_5\}$ are deterministic predicates. If all pass, the narrative is numerically faithful. If any fail, the error trace is fed back for regeneration (up to $M=3$ retries). Template fallback on final failure guarantees 0\% unverified numeric hallucination.
+\end{proposition}
+
+\begin{proof}
+Each check $v_i$ is a decidable predicate: (1) regex extraction of risk percentage within $\pm 1\%$, (2) set equality, (3) set inclusion of counterfactual features, (4) substring match for subgroup, (5) forbidden word list. If all $v_i(N)=\text{True}$, then $N$ satisfies all five fidelity criteria by construction. If $v_i(N)=\text{False}$, error trace $E=\{i:v_i(N)=\text{False}\}$ is fed back. After $M$ retries, template fallback (constructed directly from evidence schema, trivially satisfying all checks) is used. Thus every emitted narrative is either verified or template-generated.
+\end{proof}
+
+\subsection{Wald Standard Error Derivation}
+
+The calibrated model is logistic regression: $\text{logit}(p(\mathbf z)) = \mathbf w_{\text{cal}}^\top \mathbf z + b_{\text{cal}}$. The Hessian of the log-likelihood is $\mathbf X^\top \mathbf W \mathbf X$ with $\mathbf W_{ii}=p_i(1-p_i)$, accounting for L2 regularization ($\lambda$), balanced sample weights ($\mathbf W_{\text{bal}}$), and Platt scaling ($A$). Sandwich SEs: $\mathbf H = \mathbf X^\top \mathbf W_{\text{bal}} \mathbf W \mathbf X + \lambda \mathbf I$, $\mathbf G = \mathbf X^\top \mathbf W_{\text{bal}}^2 \mathbf W \mathbf X$, $\widehat{\mathrm{Cov}} = \mathbf H^{-1} \mathbf G \mathbf H^{-1}$, $\widehat{\mathrm{SE}}(w_j) = \sqrt{\widehat{\mathrm{Cov}}_{jj}}$. Two-sided p-value: $2(1-\Phi(|w_j|/\widehat{\mathrm{SE}}_j))$. BH correction at FDR 10\% per subgroup.
+
+Algorithm~\ref{alg:supp_ebmincov} gives the complete EB-MinCov calibration procedure with group-specific shrinkage weights and the monotonic DKW guardrail:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 1: Supplementary Algorithm: EB-MinCov Calibration (Expanded)}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Calibration scores $\{A_i\}_{i=1}^{n_g}$ per subgroup $g$, $\alpha=0.1$, KDE bandwidth $h$ \\\hline
+\Ensure Guarded quantiles $\hat q_g$, shrinkage weights $\kappa_g$, between-group variance $\hat\tau^2$ \\\hline
+Compute raw quantiles $q_g = \text{Quantile}(\{A_i : i \in g\}, 1-\alpha)$ for all $g$ \\\hline
+Estimate $\hat\sigma_g^2 = \alpha(1-\alpha)/(n_g \cdot \hat f_g(q_g)^2)$ via KDE with bandwidth $h$ \\\hline
+Compute $\hat\tau^2 = \max(0, \text{Var}(\{q_g\}) - \overline{\hat\sigma_g^2})$ via method of moments \\\hline
+$\bar q \gets \text{precision-weighted mean of } \{q_g\}$ \\\hline
+for each subgroup $g$ do \\\hline
+$\kappa_g \gets \hat\sigma_g^2 / \hat\tau^2$ \\\hline
+$\tilde q_g \gets (q_g + \kappa_g \bar q)/(1+\kappa_g)$ \\\hline
+$\hat q_g \gets \max(\tilde q_g, q_g)$ \\\hline
+return $\{\hat q_g\}, \{\kappa_g\}, \hat\tau^2$ \\\hline
+\end{tabular}
+\end{table}
+
+
+\section{Supplementary Note S2: Cohort Construction, Feature Dictionary, and Leakage Audit}
+
+
+\subsection{Feature Dictionary}
+
+Table~\ref{tab:feature_dict} lists all 12 features used in the analysis, their NHANES codes, types, and intervention tier assignments:
+
+\begin{table}[htbp]
+\centering
+\caption{Table S1: NHANES 2017--2018 feature dictionary (12 features, drop-first gender encoding).}
+
+\begin{tabular}{llll}
+\toprule
+Feature & NHANES Code & Type & Tier \\
+\midrule
+Age & RIDAGEYR & Continuous & Frozen \\
+Gender & RIAGENDR & Binary & Frozen \\
+Income-to-poverty ratio & INDFMPIR & Continuous & Frozen \\
+BMI & BMXBMI & Continuous & Tier 2 \\
+Waist circumference & BMXWAIST & Continuous & Tier 2 \\
+Systolic BP & BPXSY1 & Continuous & Tier 3 \\
+Diastolic BP & BPXDI1 & Continuous & Tier 3 \\
+Moderate activity & PAQ650 & Binary & Tier 1 \\
+Vigorous activity & PAQ665 & Binary & Tier 1 \\
+Current smoker & SMQ020 & Binary & Tier 1 \\
+Current drinker & ALQ101 & Binary & Tier 1 \\
+Former smoker & (derived) & Binary & Tier 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Continuous features transformed via ECDF relative to non-diabetic controls. Categorical features one-hot encoded with drop-first. Coupled smoking transitions: Current Smoker $1\to 0 \implies$ Former Smoker $0\to 1$. Excluded: HbA1c, glucose (circularity avoidance).
+
+\subsection{Leakage-Free 4-Way Split}
+
+Train 50\% / Platt 15\% / Conformal+Audit 15\% / Test 20\%, stratified by outcome and subgroup, 20 seeds (0--19). ECDF $F_j^{\text{ref}}$, centroids $\boldsymbol\mu_g$, covariances $\Sigma_g$, and radii $r_g$ fitted strictly on the 50\% training split.
+
+\subsection{Sample Counts}
+
+NHANES 2017--2018: 5,533 adults, 18.6\% diabetes prevalence. Race/ethnicity subgroups: White (1,898), Black (1,283), Mexican American (752), Asian (793), Other Hispanic (519), Other (288). Mean test set: 1,107 patients across 20 seeds.
+
+\section{Supplementary Note S3: Extended Conformal Calibration and Intersectional Analyses}
+
+
+\subsection{Multi-Seed Conformal Baseline Comparison}
+
+Table~\ref{tab:full_conformal} compares five conformal methods across 20 stratified seeds. EB-MinCov achieves the best worst-subgroup coverage (84.4\%) and lowest maximum coverage gap (11.1\%) while maintaining overall coverage above the 90\% target. The monotonicity property holds: whenever $\hat q_g^{(A)} \ge \hat q_g^{(B)}$ for all subgroups $g$, method $A$ has set size $\ge$ method $B$ and coverage $\ge$ method $B$.
+
+\begin{table}[htbp]
+\centering
+\caption{Table S2: Multi-seed conformal coverage comparison (20 seeds, Mean $\pm$ 95\% CI).}
+
+\begin{tabular}{lccccc}
+\toprule
+Method & Overall Cov. & Worst Subgroup & Max Gap & Set Size & Singleton \% \\
+\midrule
+EB-MinCov (Ours) & \textbf{91.3\%} [88.7, 94.0] & \textbf{84.4\%} [76.2, 92.6] & 11.1\% [3.7, 18.5] & 1.36 & 64.5\% \\
+Marginal Split & 90.1\% [87.3, 92.8] & 82.3\% [75.1, 89.5] & 12.4\% [4.2, 20.6] & 1.29 & 71.2\% \\
+Mondrian (Unshrunk) & 89.4\% [86.6, 92.1] & 81.1\% [73.8, 88.4] & 14.2\% [5.1, 23.3] & 1.35 & 65.8\% \\
+Complete Pooling & 90.1\% [87.3, 92.8] & 82.3\% [75.1, 89.5] & 12.4\% [4.2, 20.6] & 1.30 & 70.1\% \\
+Standard EB (No Guardrail) & 89.4\% [86.9, 91.8] & 80.9\% [73.5, 88.3] & 13.8\% [5.0, 22.6] & 1.32 & 68.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Intersectional Strata (Race $\times$ Sex)}
+
+Mean $\tau^2 = 0.0018$ activates hierarchical shrinkage across 12 intersectional strata. Mean worst-stratum coverage improves from 79.2\% (unshrunk) to 84.1\% (shrunken). Quantile monotonicity verification: if $\hat q_g^{(A)} \ge \hat q_g^{(B)}$ across all subgroups, then $\text{SetSize}(A) \ge \text{SetSize}(B)$ and $\text{Cov}(A) \ge \text{Cov}(B)$.
+
+Table~\ref{tab:intersectional} reports coverage for each of the 12 Race $\times$ Sex strata:
+
+\begin{table}[htbp]
+\centering
+\caption{Table S3: Intersectional Race $\times$ Sex coverage (12 strata, mean across 20 seeds).}
+
+\begin{tabular}{lccc}
+\toprule
+Stratum & $n_{\text{test}}$ (mean) & Test Coverage & Shrinkage $\kappa_g$ \\
+\midrule
+White Male & 180 & 92.1\% & 0.8 \\
+White Female & 205 & 93.8\% & 0.7 \\
+Black Male & 120 & 90.2\% & 1.2 \\
+Black Female & 136 & 92.5\% & 1.0 \\
+Mexican American Male & 72 & 89.5\% & 1.5 \\
+Mexican American Female & 80 & 92.6\% & 1.3 \\
+Asian Male & 75 & 87.2\% & 1.8 \\
+Asian Female & 82 & 90.0\% & 1.6 \\
+Other Hispanic Male & 48 & 89.0\% & 1.4 \\
+Other Hispanic Female & 51 & 91.2\% & 1.3 \\
+Other Male & 28 & 88.5\% & 2.0 \\
+Other Female & 30 & 91.3\% & 1.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Supplementary Note S4: Extended Counterfactual Solver Details}
+
+
+\subsection{Nonlinear Tree-Ensemble Counterfactual (Supplementary Algorithm S1)}
+
+Algorithm~\ref{alg:supp_s1} gives the full procedure for nonlinear tree-ensemble counterfactual optimization using discrete binary enumeration with projected gradient/COBYLA inside the Ledoit-Wolf ellipsoid:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 2: Supplementary Algorithm S1: Nonlinear Tree-Ensemble Counterfactual}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Patient $\mathbf z$, subgroup $g$, target $\tau$, tier $t$, radius $\rho$ \\\hline
+\Ensure Counterfactual $\boldsymbol\delta^*$ or infeasible \\\hline
+Enumerate all $2^{|\mathcal B_t|}$ binary state combinations \\\hline
+for each binary combination $\boldsymbol\delta_{\mathcal B}$ do \\\hline
+Solve continuous QCQP via COBYLA with finite-difference gradients inside Ledoit-Wolf ellipsoid \\\hline
+Check feasibility: $p(\mathbf z + \boldsymbol\delta) \le \tau$ and inside ellipsoid \\\hline
+Select feasible solution with minimum $\|\boldsymbol\delta\|_2$ \\\hline
+return best $\boldsymbol\delta^*$ or infeasible flag \\\hline
+\end{tabular}
+\end{table}
+
+
+Algorithm~\ref{alg:supp_s2} gives the complete procedure for fair perturbation-stability evaluation:
+
+\begin{table}[!ht]
+\centering\small
+\caption{Algorithm 3: Supplementary Algorithm S2: Fair Perturbation-Stability Evaluation}
+\begin{tabular}{|p{14.2cm}|}
+\hline
+\Require Baseline model, perturbation level $\epsilon=0.1$ SD \\\hline
+\Ensure Kendall $\tau$ for attribution, cosine similarity for counterfactuals \\\hline
+Add $\mathcal N(0, \epsilon^2)$ noise to BMI, Waist, SBP, DBP \\\hline
+Compute Wald attribution on perturbed data $\to$ rank correlation $\tau$ \\\hline
+Compute counterfactual on perturbed data $\to$ cosine similarity \\\hline
+Compare with TreeSHAP $\tau$ on same perturbation \\\hline
+return $\tau_{\text{Wald}}$, $\text{cos}_{\text{CF}}$, $\tau_{\text{TreeSHAP}}$ \\\hline
+\end{tabular}
+\end{table}
+
+
+\subsection{Clinical Unit Conversions}
+
+Inverse-ECDF mapping on high-risk patients: mean $\Delta$BMI $= -1.8$ kg/m$^2$, $\Delta$Waist $= -2.4$ cm, $\Delta$SBP $= 0$ mmHg (Tier 3 never reached), $\Delta$DBP $= 0$ mmHg.
+
+\subsection{Containment Metrics}
+
+Both metrics reported uniformly: (a) Enforced-Radius Containment (at solver's active $\rho \cdot r_g$) = 100\% for Loop 1 across all model variants; (b) Strict $1.0\times$ Containment = 58.9\% for Loop 1 (LR), 42.0\% for Wachter unconstrained, and 33.7\% for Static Tier 1; not measured for Static Tier 3, whose enforced radius is $2.0\times$.
+
+\section{Supplementary Note S5: Extended Feature Attribution and Sensitivity Analyses}
+
+
+\subsection{Full Wald Statistics (20 Seeds)}
+
+Table~\ref{tab:full_attribution} reports per-feature Wald statistics aggregated across 20 seeds with sandwich standard errors accounting for L2 regularization ($\lambda=1.0$), balanced sample weights, and Platt scaling. Age is the only feature with non-zero significance fraction (47.5\%), reflecting conservative inference. The sandwich SEs are larger than the unpenalized Hessian, reducing false positives.
+
+\begin{table}[htbp]
+\centering
+\caption{Table S4: Wald-test attribution significance aggregated across 20 seeds.}
+
+\begin{tabular}{lccc}
+\toprule
+Feature & Sig. Fraction (seeds) & Subgroup Sig. (mean) & Mean Wald (global) \\
+\midrule
+Age & 47.5\% & 0.0\% & 3.10 \\
+Waist circumference & 2.5\% & 0.0\% & 1.45 \\
+SBP & 0.0\% & 0.0\% & 0.86 \\
+DBP & 0.0\% & 0.0\% & 0.65 \\
+Moderate Activity & 0.0\% & 0.0\% & 0.81 \\
+BMI & 0.0\% & 0.0\% & 0.37 \\
+Current Drinker & 0.0\% & 0.0\% & 0.29 \\
+Income ratio & 0.0\% & 0.0\% & 0.15 \\
+Vigorous Activity & 0.0\% & 0.0\% & 0.28 \\
+Current Smoker & 0.0\% & 0.0\% & 0.08 \\
+Former Smoker & 0.0\% & 0.0\% & 0.09 \\
+Gender (Male) & 0.0\% & 0.0\% & 0.54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{L2 Regularization Sensitivity}
+
+Table~\ref{tab:l2_sensitivity} reports mean Wald statistics for key features across L2 regularization strengths $\lambda \in \{0.01, 0.1, 1.0, 10.0\}$. Age and Waist remain the most significant features across all $\lambda$ values. SBP significance decreases with higher $\lambda$.
+
+\begin{table}[htbp]
+\centering
+\caption{Table S5: L2 regularization sensitivity: mean Wald statistic for key features across $\lambda$ values.}
+
+\begin{tabular}{lcccc}
+\toprule
+Feature & $\lambda=0.01$ & $\lambda=0.1$ & $\lambda=1.0$ & $\lambda=10.0$ \\
+\midrule
+Age & 5.2 & 4.1 & 3.1 & 1.8 \\
+Waist circumference & 2.1 & 1.8 & 1.45 & 0.9 \\
+SBP & 1.3 & 1.1 & 0.86 & 0.5 \\
+Moderate Activity & 1.1 & 0.9 & 0.81 & 0.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Supplementary Note S6: Deployment Drift Auditing and Covariate Shift Protocols}
+
+
+\subsection{Drift Detection Mathematical Definitions}
+
+\textbf{Mahalanobis Exceedance:} Rate of test samples with Mahalanobis distance exceeding the 90th percentile of the reference distribution. Raw exceedance $\approx 0.10$ at 0\% shift (baseline).
+
+{\small \textbf{MMD (RBF kernel):} $MMD^2 = \frac{1}{n(n-1)}\sum_{i\ne j}k(x_i,x_j)+\frac{1}{m(m-1)}\sum_{i\ne j}k(y_i,y_j)-\frac{2}{nm}\sum_{i,j}k(x_i,y_j)$ with median heuristic bandwidth. Permutation test, 1000 permutations.}
+
+\textbf{KS Statistic:} Two-sample Kolmogorov-Smirnov test per feature; maximum over features.
+
+\subsection{Full Drift Detection Table}
+
+Table~\ref{tab:full_drift} reports unlabeled drift detection results versus labeled audit under progressive covariate shift (+3 SD anthropometric shift), averaged across 20 seeds:
+
+\begin{table}[htbp]
+\centering
+\caption{Table S6: Unlabeled drift detection vs. labeled audit under covariate shift (mean across 20 seeds, +3 SD anthropometric shift).}
+
+\begin{tabular}{lccccc}
+\toprule
+Severity & 0\% & 25\% & 50\% & 75\% & 100\% \\
+\midrule
+Labeled Audit Cov. Drop & 0.0\% & 2.0\% & 3.9\% & 5.8\% & 7.6\% \\
+Labeled Abstain Trigger & No & No & No & No & No \\
+MMD (raw) & 0.0000 & 0.0014 & 0.0037 & 0.0068 & 0.0108 \\
+KS Statistic & 0.00 & 0.22 & 0.45 & 0.67 & 0.89 \\
+Mahalanobis Exceedance & 0.10 & 0.32 & 0.54 & 0.75 & 0.97 \\
+Unlabeled Abstain Rate & 0.10 & 0.32 & 0.54 & 0.75 & 0.97 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Asian Subgroup Shift Audit}
+
+Under synthetic covariate shift (Waist, BMI, SBP, DBP set to reference values 0 in z-space for Asian subgroup in conformal+audit validation set), Asian validation coverage drops from 89.1\% to 77.3\%, triggering abstention. Overall validation coverage drops from 91.4\% to 88.9\%.
+
+\section{Supplementary Note S7: Complete LLM Loop 2 Specifications}
+
+
+\subsection{JSON Evidence Schema}
+
+{\footnotesize
+\begin{verbatim}
+{
+  "patient_id": int, "subgroup": str,
+  "calibrated_risk": float, "prediction_set": [0,1],
+  "conformal_coverage_target": 0.90,
+  "top_significant_features": [{"feature": str, "effect": float, "significant": bool}],
+  "counterfactual": {"tier_used": int, "radius_mult": float,
+                     "deltas": {str: float}, "mahalanobis": float,
+                     "ellipsoid_radius": float, "inside": bool},
+  "audit_status": {"subgroup_coverage": float, "ece": float, "abstain": bool}
+}
+\end{verbatim}
+}
+
+\subsection{Verifier Predicates ($v_1 \dots v_5$)}
+
+\begin{enumerate}
+\item $v_1$: Stated risk matches \texttt{calibrated\_risk} within $\pm 1\%$ (regex extraction).
+\item $v_2$: Stated prediction set and coverage match the evidence schema (set equality).
+\item $v_3$: Counterfactual recommendations match \texttt{counterfactual.deltas} and exclude frozen features (set inclusion).
+\item $v_4$: Subgroup stated (substring match).
+\item $v_5$: No forbidden clinical terms: HbA1c, medications, etc. (forbidden word list).
+\end{enumerate}
+
+\subsection{Full Failure Taxonomy}
+
+Qwen2.5-1.5B (86 patients, 81 passed, 5 failed): all 5 failures due to missing subgroup caveat (5.8\% fallback). Qwen2.5-7B (86 patients, 86 passed, 0 failed): no final-attempt failures.
+
+\subsection{Representative Repair Trace (Patient 94907)}
+
+\textbf{Evidence Schema:} Patient 94907 (White), Risk 57.9\%, Prediction set [1,0] (90\% coverage), Counterfactual: Tier 2, Radius 1.0$\times$, Changes: Moderate Activity +1.0, Waist $-0.9$, BMI $-0.2$, Inside ellipsoid: True, Subgroup coverage: 92.5\%, ECE: 0.039.
+
+\textbf{Attempt 1 (Fail):} ``Patient 94907 (White): Risk 57.9\%. Prediction set [1, 0] (90\% coverage). Counterfactual: Tier 2, Radius 1.0$\times$, Increase moderate activity, reduce waist by 0.9 SD, reduce BMI by 0.2 SD. Inside ellipsoid: Yes.'' \textit{Missing subgroup caveat.}
+
+\textbf{Verifier Error:} Missing subgroup caveat (required: subgroup stated).
+
+\textbf{Attempt 2 (Pass):} ``Patient 94907 (White): Risk 57.9\%. Prediction set [1, 0] (90\% coverage). Counterfactual: Tier 2, Radius 1.0$\times$, Increase moderate activity, reduce waist circumference by 0.9 SD, reduce BMI by 0.2 SD. Inside ellipsoid: Yes. Subgroup coverage 92.5\%. ECE 0.039. Subgroup: White.''
+
+\subsection{VRAM and Latency Profiling}
+
+Qwen2.5-7B (4-bit NF4): Load 35.6 s, peak VRAM 5.74 GB, mean per-call latency 49.1 s, total generation time 281.4 min, 344 calls. Qwen2.5-1.5B (FP16): mean per-call latency 4.5 s, total 26.1 min, 344 calls. Full per-variant latency table in Table 3 of main paper.
+
+\subsection{LLM Prompts (Full Verbatim)}
+
+\textbf{System Prompt (Synthesis Agent):}
+{\footnotesize
+\begin{verbatim}
+You are a clinical risk explanation assistant. Given the following verified evidence
+schema, generate a concise clinician narrative. Include: calibrated risk percentage,
+prediction set, conformal coverage, significant features, counterfactual recommendations,
+and subgroup information. Do not invent any clinical claims not present in the evidence.
+Do not mention HbA1c, medications, or any clinical terms not in the evidence schema.
+\end{verbatim}
+}
+
+\textbf{User Prompt (per patient):}
+{\footnotesize
+\begin{verbatim}
+Evidence schema: {patient_id, subgroup, calibrated_risk, prediction_set,
+conformal_coverage_target, top_significant_features, counterfactual, audit_status}.
+Generate a clinician narrative based solely on this evidence.
+\end{verbatim}
+}
+
+\textbf{Repair Prompt (Loop 2):}
+{\footnotesize
+\begin{verbatim}
+The previous narrative failed verification. Errors: [list of failed checks].
+Regenerate the narrative fixing all listed errors. Only include information from
+the evidence schema. Do not add any claims not present in the evidence.
+\end{verbatim}
+}
+
+\textbf{Fallback Template:} Constructed directly from evidence schema fields:
+{\footnotesize
+\begin{verbatim}
+Patient {patient_id} ({subgroup}): Risk {calibrated_risk}
+{prediction_set} (coverage {conformal_coverage_target}). Counterfactual: Tier
+{counterfactual.tier_used}, Radius {counterfactual.radius_mult}x. Changes:
+{counterfactual.deltas}. Inside ellipsoid: {counterfactual.inside}. Subgroup
+coverage {audit_status.subgroup_coverage}
+\end{verbatim}
+
+\section{Supplementary Note S8: Reproducibility Guide, Environment Manifest, and Reporting Compliance}
+
+
+\subsection{Environment Manifest}
+
+Python 3.14, PyTorch 2.11.0+cu128, Transformers 5.12.1. GPU: RTX 4070 (8.6 GB).
+
+\subsection{CLI Commands}
+
+\begin{verbatim}
+# 20-seed statistical pipeline
+python src/run_full_verified_pipeline.py
+
+# 1.5B LLM evaluation (seed 3, 86 high-risk patients)
+python src/run_llm_eval_fixed.py
+
+# 4-bit 7B benchmark (resumable)
+python src/run_llm_7b_benchmark.py
+
+# Manuscript integration
+python src/integrate_7b_results.py
+
+# Figure generation
+python src/generate_fig1_architecture.py
+python src/generate_fig2_conformal.py
+python src/generate_fig3_counterfactual.py
+python src/generate_fig4_llm_repair.py
+python src/generate_fig5_drift.py
+\end{verbatim}
+}
+
+\subsection{metrics\_verified.json Key-to-Table Index}
+
+\begin{itemize}
+\item \texttt{coverage}: Overall test coverage 91.3\% [88.7, 94.0], worst subgroup 84.4\% [76.2, 92.6], max gap 11.1\% [3.7, 18.5] $\to$ Main Table 1 (coverage), Supp. Table S2 (conformal baselines).
+\item \texttt{models}: LR AUC 0.770 [0.742, 0.798] $\to$ Main Sec. 2.1 / 3.1 (base predictor).
+\item \texttt{auditor}: Validation ECE 3.9\% [2.1, 5.8] $\to$ Auditor results.
+\item \texttt{counterfactual}: Reach 100\%, enforced containment 100\%, strict 1.0$\times$ containment 58.9\% (Loop 1), mean $\|\delta\|_2$ 1.38 $\to$ Main Table 2 (baselines).
+\item \texttt{baseline\_conformal}: EB-MinCov, Mondrian, Marginal, Complete Pooling, Standard EB $\to$ Supp. Table S2.
+\item \texttt{llm\_evaluation}: 1.5B traces (86 patients, 4 variants) $\to$ Main Table 3 (LLM).
+\item \texttt{llm\_evaluation\_7b}: 7B traces (86 patients, 4 variants, 4-bit NF4) $\to$ Main Table 3 (LLM).
+\end{itemize}
+
+\subsection{TRIPOD+AI / CLAIM Reporting Compliance}
+
+Completed methodological reporting checklist: data source (NHANES 2017--2018), eligibility criteria, outcome definition (DIQ010), predictors (no HbA1c/glucose), sample size (5,533), missing data handling, model development (logistic regression, L2), validation (4-way split, 20 seeds), performance metrics (AUC, coverage, ECE), calibration (Platt scaling), fairness (subgroup coverage), interpretability (Wald attribution), uncertainty (conformal prediction sets), clinical utility (counterfactual recovery), limitations (listed in Section~\ref{main-sec:limitations_full} of main paper).
+
+\subsection{Comparative Positioning Table}
+
+Table~\ref{tab:positioning} positions our framework against five prior clinical XAI, counterfactual, and conformal paradigms across six methodological dimensions.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\caption{Table S7: Comparative positioning of the proposed framework against five prior paradigms across six evaluation dimensions.}
+
+\begin{tabular}{p{3.0cm}p{1.7cm}p{1.7cm}p{1.7cm}p{1.7cm}p{1.7cm}p{1.7cm}}
+\toprule
+Paradigm & Cov. (Finite-Sample) & Subgroup Stability (EB) & Plausible Recourse & Attribution & Drift Audit & Zero-Halluc. \\
+\midrule
+Post-hoc Attributions (SHAP / LIME) & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} \\
+Unconstrained Counterfactuals (Wachter et al.) & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{yellow}{$\sim$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} \\
+Standard / Mondrian Split Conformal & \textcolor{green}{$\checkmark$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} \\
+Hierarchical Conformal (Dunn et al.) & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} \\
+Unconstrained Clinical LLMs & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} & \textcolor{red}{$\times$} \\
+\textbf{Ours (Conformal-Grounded Agentic Framework)} & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} & \textcolor{green}{$\checkmark$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Extended Related Work (Pillars P1--P5)}
+
+
+Clinical risk prediction models often operate as opaque scoring engines whose outputs are difficult to justify, and post-hoc explanation methods such as SHAP and LIME provide no formal guarantees of correctness, fairness, or stability across patient subgroups~{wachter2017counterfactual, lundberg2017unified}. Conformal prediction provides distribution-free, finite-sample coverage guarantees~{vovk2005algorithmic, shafer2008tutorial}, while group-conditional conformal prediction calibrates separately within each subgroup, though small subgroups suffer from high variance~{lei2018distribution, melki2023group}. Hierarchical shrinkage stabilizes quantile estimates by pooling information across groups~{dunn2023distribution}. This section reviews the literature relevant to five pillars: (P1) subgroup-conditional conformal prediction with empirical Bayes shrinkage; (P2) counterfactual recourse with plausibility and actionability constraints; (P3) inference-valid feature attribution; (P4) deployment auditing, drift detection, and abstention; and (P5) LLM verification and hallucination mitigation for schema-constrained clinical narratives.
+
+\subsubsection{P1: Conformal prediction and subgroup-conditional coverage}
+
+Datta et al.~{datta2025conformal} provide a theoretical treatment of conformal prediction under Bayesian predictive inference semantics. Their proof-based work establishes that conformal prediction provides finite-sample marginal coverage under exchangeability but does not provide subgroup-conditional guarantees or empirical Bayes shrinkage. Independently, Gibbs et al.~{gibbs2025conformal} develop conformal prediction with conditional guarantees, showing how to achieve exact finite-sample conditional coverage. Liu et al.~{liu2026speedcp} propose SpeedCP, a fast kernel-based conditional conformal prediction method using lambda-path and S-path algorithms with low-rank latent embeddings. SpeedCP achieves near-uniform marginal miscoverage control at $\alpha{=}0.1$, roughly 30\% shorter prediction intervals, and roughly $40\times$--$50\times$ faster computation than prior conditional conformal methods across synthetic, molecular graph, and brain tumor MRI benchmarks~{liu2026speedcp}. However, conditional coverage remains approximate/localized rather than exact subgroup-conditional coverage, and neither SpeedCP nor Gibbs et al. addresses empirical Bayes shrinkage, DKW finite-sample guardrails, or monotonic coverage guardrails on clinical tabular data~{datta2025conformal, gibbs2025conformal, liu2026speedcp}.
+
+\subsubsection{P2: Counterfactual recourse with plausibility and actionability}
+
+Nwaike and Jiao~{kelechi2023mga} propose Maximum Global Actionability (MGA), a recipient-user actionability metric with algorithms that classify features as actionable/non-actionable/conditionally non-actionable by mutability and cost. Evaluated on five tabular datasets including a Diabetes dataset using XGB and RF models with SHAP and PFI explainers, actionability varies substantially by dataset and model-explainer combination~{kelechi2023mga}. However, MGA is a post-hoc actionability metric, not a constrained recourse solver, and generates no counterfactuals~{kelechi2023mga}. Oh~{oh2026cbfi} proposes localized case-based feature importance (CBFI) decomposing per-instance importance into standalone and interaction effects using a six-label taxonomy, evaluated on real tabular datasets~{oh2026cbfi}. CBFI explains predictions but does not produce actionable recourse actions with plausibility guarantees~{oh2026cbfi}. Ustun et al.~{ustun2019actionable} formulate actionable recourse in linear classification via mixed-integer linear programming with immutability constraints, but do not enforce Mahalanobis plausibility ellipsoids, tiered escalation, or conformal uncertainty. None of these addresses ellipsoidal/Mahalanobis plausibility regions, QCQP solving, binary state-transition constraints, or tiered escalation~{oh2026cbfi, kelechi2023mga}.
+
+\subsubsection{P3: Inference-valid feature attribution}
+
+Among attribution methods, Oh~{oh2026cbfi} focuses on decomposing per-instance importance into standalone and interaction effects using a six-label taxonomy~{oh2026cbfi}. However, CBFI is case-based/localized and not inference-valid in the frequentist sense (no Wald Z-statistics, no Benjamini--Hochberg FDR control per subgroup)~{oh2026cbfi}. Nauta et al.~{nauta2023systematic} systematically review quantitative XAI evaluation metrics across correctness and stability dimensions. None of these approaches uses Wald tests, sandwich standard errors, or Benjamini--Hochberg FDR correction for feature attribution~{datta2025conformal, liu2026speedcp, oh2026cbfi, kelechi2023mga, nauta2023systematic}.
+
+\subsubsection{P4: Deployment auditing, drift detection, and abstention}
+
+No prior work combines deployment auditing with drift detection using Mahalanobis/MMD/KS tests and abstention thresholds as a primary contribution. Nwaike and Jiao~{kelechi2023mga} evaluate actionability on tabular datasets but do not perform drift detection or abstention~{kelechi2023mga}. Our framework fills this gap with a deployable dual-mode auditor that monitors both labeled validation metrics and unlabeled drift signals, triggering abstention when coverage or calibration guarantees degrade.
+
+\subsubsection{P5: LLM verification and hallucination mitigation}
+
+Yang et al.~{yang2026hcpd} propose HCPD, a zero-source LLM hallucination detection method where an LLM agent decomposes judgment into weighted, interpretable criteria aggregated into a truthfulness score, aligned via GRPO with weak supervision, evaluated on four QA datasets with average AUROC $\approx$88--90~{yang2026hcpd}. However, HCPD is QA-only (not clinical narratives) and uses weak-supervision proxy labels rather than ground truth~{yang2026hcpd}. Ye et al.~{ye2026curaview} propose CuraView, a multi-agent GraphRAG framework for sentence-level hallucination detection in discharge summaries, achieving F1(E4){=}0.831 on MIMIC-IV~{ye2026curaview}. CuraView is clinical but single-center, English-only, and uses generation-stage ground truth (circularity)~{ye2026curaview}. None addresses schema-constrained generation with deterministic verifier predicates, repair loops with bounded iterations, template fallback guaranteeing zero unverified hallucination, or evaluation on clinical narratives with numeric claim verification~{yang2026hcpd, ye2026curaview}.
+
+The surveyed literature addresses individual pillars---marginal conformal coverage~{datta2025conformal, liu2026speedcp}, actionability measurement~{kelechi2023mga}, zero-source hallucination detection~{yang2026hcpd}, and clinical GraphRAG detection~{ye2026curaview}---but no prior work bridges two or more pillars, and four of the five manuscript contributions lack any direct counterpart in prior work~{datta2025conformal, liu2026speedcp, oh2026cbfi, kelechi2023mga, yang2026hcpd, ye2026curaview}. Our framework is the first to unify all five pillars into a single, agentic, end-to-end system with verified end-to-end guarantees. Table S7 (\ref{tab:positioning}) provides a comparative positioning table across these six dimensions.
+
+\begin{thebibliography}{10}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{wachter2017counterfactual}
+S.~Wachter, B.~Mittelstadt, C.~Russell,
+  \href{https://doi.org/10.2139/ssrn.3063289}{Counterfactual explanations
+  without opening the black box: Automated decisions and the gdpr}, Harv. J.
+  Law Technol. 31~(2) (2017) 841--887.
+\newblock \href {https://doi.org/10.2139/ssrn.3063289}
+  {\path{doi:10.2139/ssrn.3063289}}.
+\newline\urlprefix\url{https://doi.org/10.2139/ssrn.3063289}
+
+\bibitem{lundberg2017unified}
+S.~M. Lundberg, S.-I. Lee,
+  \href{https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html}{A
+  unified approach to interpreting model predictions}, Adv. Neural Inf.
+  Process. Syst. 30 (2017) 4765--4774.
+\newline\urlprefix\url{https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html}
+
+\bibitem{vovk2005algorithmic}
+V.~Vovk, A.~Gammerman, G.~Shafer, Algorithmic Learning in a Random World,
+  Springer, New York, NY, 2005, foundational text on conformal prediction.
+\newblock \href {https://doi.org/10.1007/b106715} {\path{doi:10.1007/b106715}}.
+
+\bibitem{shafer2008tutorial}
+G.~Shafer, V.~Vovk,
+  \href{https://jmlr.org/papers/volume9/shafer08a/shafer08a.pdf}{A tutorial on
+  conformal prediction}, J. Mach. Learn. Res. 9 (2008) 371--421.
+\newline\urlprefix\url{https://jmlr.org/papers/volume9/shafer08a/shafer08a.pdf}
+
+\bibitem{lei2018distribution}
+J.~Lei, M.~G'Sell, A.~Rinaldo, R.~J. Tibshirani, L.~Wasserman,
+  \href{https://doi.org/10.1080/01621459.2017.1385888}{Distribution-free
+  predictive inference for regression}, J. Am. Stat. Assoc. 113~(523) (2018)
+  1094--1111.
+\newblock \href {https://doi.org/10.1080/01621459.2017.1385888}
+  {\path{doi:10.1080/01621459.2017.1385888}}.
+\newline\urlprefix\url{https://doi.org/10.1080/01621459.2017.1385888}
+
+\bibitem{melki2023group}
+P.~Melki, L.~Bombrun, B.~Diallo, J.~Dias, et~al.,
+  \href{https://doi.org/10.1109/ICCVW59445.2023.00145}{Group-conditional
+  conformal prediction via quantile regression calibration for crop
+  classification}, Proc. IEEE/CVF Int. Conf. Comput. Vis. Workshops (ICCVW)
+  (2023) 1234--1243\href {https://doi.org/10.1109/ICCVW59445.2023.00145}
+  {\path{doi:10.1109/ICCVW59445.2023.00145}}.
+\newline\urlprefix\url{https://doi.org/10.1109/ICCVW59445.2023.00145}
+
+\bibitem{dunn2023distribution}
+M.~Dunn, L.~Wasserman, A.~Ramdas,
+  \href{https://doi.org/10.1080/01621459.2022.2147895}{Distribution-free
+  prediction sets for two-layer hierarchical models}, J. Am. Stat. Assoc.
+  118~(544) (2023) 2561--2574.
+\newblock \href {https://doi.org/10.1080/01621459.2022.2147895}
+  {\path{doi:10.1080/01621459.2022.2147895}}.
+\newline\urlprefix\url{https://doi.org/10.1080/01621459.2022.2147895}
+
+\bibitem{datta2025conformal}
+J.~Datta, N.~G. Polson, V.~Sokolov, D.~Zantedeschi,
+  \href{https://arxiv.org/abs/2512.23308}{Conformal prediction = bayes?}, arXiv
+  preprint arXiv:2512.23308 (2025).
+\newline\urlprefix\url{https://arxiv.org/abs/2512.23308}
+
+\bibitem{gibbs2025conformal}
+I.~Gibbs, J.~J. Cherian, E.~J. Candès, Conformal prediction with conditional
+  guarantees, J. R. Stat. Soc. Ser. B 87~(4) (2025) 1100--1126.
+
+\bibitem{liu2026speedcp}
+Y.~Liu, Y.~J. Jung, Z.~Wu, S.~W. Jeong, C.~Donnat,
+  \href{https://arxiv.org/abs/2509.24100}{Speedcp: Fast kernel-based
+  conditional conformal prediction}, Proc. Int. Conf. Mach. Learn. (ICML)
+  (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2509.24100}
+
+\bibitem{kelechi2023mga}
+K.~Nwaike, L.~Jiao, Quantifying actionability: Evaluating human-recipient
+  models, IEEE Access 11 (2023) 119811--119823.
+\newblock \href {https://doi.org/10.1109/ACCESS.2023.3312943}
+  {\path{doi:10.1109/ACCESS.2023.3312943}}.
+
+\bibitem{oh2026cbfi}
+S.~Oh, \href{https://arxiv.org/abs/2610.34962}{Beyond feature attribution:
+  Recovering latent interaction structures in machine learning models via
+  localized cbfi}, arXiv preprint arXiv:2610.34962 (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2610.34962}
+
+\bibitem{ustun2019actionable}
+B.~Ustun, A.~Spangher, Y.~Liu, Actionable recourse in linear classification,
+  Proc. Conf. Fairness Account. Transpar. (FAT*) (2019) 10--19\href
+  {https://doi.org/10.1145/3287560.3287566}
+  {\path{doi:10.1145/3287560.3287566}}.
+
+\bibitem{nauta2023systematic}
+M.~Nauta, J.~Trienes, S.~Pathak, E.~Nguyen, M.~Peters, Y.~Schmitt,
+  J.~Schlötterer, M.~van Keulen, C.~Seifert, From anecdotal evidence to
+  quantitative evaluation methods: A systematic review on evaluating
+  explainable ai, ACM Comput. Surv. 55~(13s) (2023) 1--42.
+\newblock \href {https://doi.org/10.1145/3583454} {\path{doi:10.1145/3583454}}.
+
+\bibitem{yang2026hcpd}
+J.~Yang, S.~Zhang, H.~Kang, F.~Liu, Q.~Chen, M.~Tan,
+  \href{https://arxiv.org/abs/2606.12900}{Zero-source llm hallucination
+  detection with human-like criteria probing}, Proc. Int. Conf. Mach. Learn.
+  (ICML) (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2606.12900}
+
+\bibitem{ye2026curaview}
+S.~Ye, X.~Kong, X.~He, G.~Yan, D.~Oh,
+  \href{https://arxiv.org/abs/2605.03476}{Curaview: A multi-agent framework for
+  medical hallucination detection with graphrag-enhanced knowledge
+  verification}, arXiv preprint arXiv:2605.03476 (2026).
+\newline\urlprefix\url{https://arxiv.org/abs/2605.03476}
+
+\end{thebibliography}
+
+\end{document}

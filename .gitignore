@@ -27,3 +27,6 @@ results/mock_*.json
 *.fdb_latexmk
 *.synctex.gz
 *.toc
+
+# elsarticle spell-check auxiliary
+*.spl

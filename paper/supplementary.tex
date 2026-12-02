@@ -280,7 +280,7 @@ Inverse-ECDF mapping on high-risk patients: mean $\Delta$BMI $= -1.8$ kg/m$^2$, 
 
 \subsection{Containment Metrics}
 
-Both metrics reported uniformly: (a) Enforced-Radius Containment (at solver's active $\rho \cdot r_g$) = 100\% for all methods; (b) Strict $1.0\times$ (90th-percentile) Containment = 58.9\% for Loop 1, 41.2\% for Wachter unconstrained, 35.2\% for Static Tier 1, 58.7\% for Static Tier 2, 74.3\% for Static Tier 3.
+Both metrics reported uniformly: (a) Enforced-Radius Containment (at solver's active $\rho \cdot r_g$) = 100\% for Loop 1 across all model variants; (b) Strict $1.0\times$ Containment = 58.9\% for Loop 1 (LR), 42.0\% for Wachter unconstrained, and 33.7\% for Static Tier 1; not measured for Static Tier 3, whose enforced radius is $2.0\times$.
 
 \section{Supplementary Note S5: Extended Feature Attribution and Sensitivity Analyses}
 \label{sec:attr_ext}
@@ -530,7 +530,34 @@ Unconstrained Clinical LLMs & \textcolor{red}{$\times$} & \textcolor{red}{$\time
 \end{tabular}
 \end{table}
 
-\bibliographystyle{plain}
+\subsection{Extended Related Work (Pillars P1--P5)}
+\label{sec:related_ext}
+
+Clinical risk prediction models often operate as opaque scoring engines whose outputs are difficult to justify, and post-hoc explanation methods such as SHAP and LIME provide no formal guarantees of correctness, fairness, or stability across patient subgroups~\cite{wachter2017counterfactual, lundberg2017unified}. Conformal prediction provides distribution-free, finite-sample coverage guarantees~\cite{vovk2005algorithmic, shafer2008tutorial}, while group-conditional conformal prediction calibrates separately within each subgroup, though small subgroups suffer from high variance~\cite{lei2018distribution, melki2023group}. Hierarchical shrinkage stabilizes quantile estimates by pooling information across groups~\cite{dunn2023distribution}. This section reviews the literature relevant to five pillars: (P1) subgroup-conditional conformal prediction with empirical Bayes shrinkage; (P2) counterfactual recourse with plausibility and actionability constraints; (P3) inference-valid feature attribution; (P4) deployment auditing, drift detection, and abstention; and (P5) LLM verification and hallucination mitigation for schema-constrained clinical narratives.
+
+\subsubsection{P1: Conformal prediction and subgroup-conditional coverage}
+
+Datta et al.~\cite{datta2025conformal} provide a theoretical treatment of conformal prediction under Bayesian predictive inference semantics. Their proof-based work establishes that conformal prediction provides finite-sample marginal coverage under exchangeability but does not provide subgroup-conditional guarantees or empirical Bayes shrinkage. Independently, Gibbs et al.~\cite{gibbs2025conformal} develop conformal prediction with conditional guarantees, showing how to achieve exact finite-sample conditional coverage. Liu et al.~\cite{liu2026speedcp} propose SpeedCP, a fast kernel-based conditional conformal prediction method using lambda-path and S-path algorithms with low-rank latent embeddings. SpeedCP achieves near-uniform marginal miscoverage control at $\alpha{=}0.1$, roughly 30\% shorter prediction intervals, and roughly $40\times$--$50\times$ faster computation than prior conditional conformal methods across synthetic, molecular graph, and brain tumor MRI benchmarks~\cite{liu2026speedcp}. However, conditional coverage remains approximate/localized rather than exact subgroup-conditional coverage, and neither SpeedCP nor Gibbs et al. addresses empirical Bayes shrinkage, DKW finite-sample guardrails, or monotonic coverage guardrails on clinical tabular data~\cite{datta2025conformal, gibbs2025conformal, liu2026speedcp}.
+
+\subsubsection{P2: Counterfactual recourse with plausibility and actionability}
+
+Nwaike and Jiao~\cite{kelechi2023mga} propose Maximum Global Actionability (MGA), a recipient-user actionability metric with algorithms that classify features as actionable/non-actionable/conditionally non-actionable by mutability and cost. Evaluated on five tabular datasets including a Diabetes dataset using XGB and RF models with SHAP and PFI explainers, actionability varies substantially by dataset and model-explainer combination~\cite{kelechi2023mga}. However, MGA is a post-hoc actionability metric, not a constrained recourse solver, and generates no counterfactuals~\cite{kelechi2023mga}. Oh~\cite{oh2026cbfi} proposes localized case-based feature importance (CBFI) decomposing per-instance importance into standalone and interaction effects using a six-label taxonomy, evaluated on real tabular datasets~\cite{oh2026cbfi}. CBFI explains predictions but does not produce actionable recourse actions with plausibility guarantees~\cite{oh2026cbfi}. Ustun et al.~\cite{ustun2019actionable} formulate actionable recourse in linear classification via mixed-integer linear programming with immutability constraints, but do not enforce Mahalanobis plausibility ellipsoids, tiered escalation, or conformal uncertainty. None of these addresses ellipsoidal/Mahalanobis plausibility regions, QCQP solving, binary state-transition constraints, or tiered escalation~\cite{oh2026cbfi, kelechi2023mga}.
+
+\subsubsection{P3: Inference-valid feature attribution}
+
+Among attribution methods, Oh~\cite{oh2026cbfi} focuses on decomposing per-instance importance into standalone and interaction effects using a six-label taxonomy~\cite{oh2026cbfi}. However, CBFI is case-based/localized and not inference-valid in the frequentist sense (no Wald Z-statistics, no Benjamini--Hochberg FDR control per subgroup)~\cite{oh2026cbfi}. Nauta et al.~\cite{nauta2023systematic} systematically review quantitative XAI evaluation metrics across correctness and stability dimensions. None of these approaches uses Wald tests, sandwich standard errors, or Benjamini--Hochberg FDR correction for feature attribution~\cite{datta2025conformal, liu2026speedcp, oh2026cbfi, kelechi2023mga, nauta2023systematic}.
+
+\subsubsection{P4: Deployment auditing, drift detection, and abstention}
+
+No prior work combines deployment auditing with drift detection using Mahalanobis/MMD/KS tests and abstention thresholds as a primary contribution. Nwaike and Jiao~\cite{kelechi2023mga} evaluate actionability on tabular datasets but do not perform drift detection or abstention~\cite{kelechi2023mga}. Our framework fills this gap with a deployable dual-mode auditor that monitors both labeled validation metrics and unlabeled drift signals, triggering abstention when coverage or calibration guarantees degrade.
+
+\subsubsection{P5: LLM verification and hallucination mitigation}
+
+Yang et al.~\cite{yang2026hcpd} propose HCPD, a zero-source LLM hallucination detection method where an LLM agent decomposes judgment into weighted, interpretable criteria aggregated into a truthfulness score, aligned via GRPO with weak supervision, evaluated on four QA datasets with average AUROC $\approx$88--90~\cite{yang2026hcpd}. However, HCPD is QA-only (not clinical narratives) and uses weak-supervision proxy labels rather than ground truth~\cite{yang2026hcpd}. Ye et al.~\cite{ye2026curaview} propose CuraView, a multi-agent GraphRAG framework for sentence-level hallucination detection in discharge summaries, achieving F1(E4){=}0.831 on MIMIC-IV~\cite{ye2026curaview}. CuraView is clinical but single-center, English-only, and uses generation-stage ground truth (circularity)~\cite{ye2026curaview}. None addresses schema-constrained generation with deterministic verifier predicates, repair loops with bounded iterations, template fallback guaranteeing zero unverified hallucination, or evaluation on clinical narratives with numeric claim verification~\cite{yang2026hcpd, ye2026curaview}.
+
+The surveyed literature addresses individual pillars---marginal conformal coverage~\cite{datta2025conformal, liu2026speedcp}, actionability measurement~\cite{kelechi2023mga}, zero-source hallucination detection~\cite{yang2026hcpd}, and clinical GraphRAG detection~\cite{ye2026curaview}---but no prior work bridges two or more pillars, and four of the five manuscript contributions lack any direct counterpart in prior work~\cite{datta2025conformal, liu2026speedcp, oh2026cbfi, kelechi2023mga, yang2026hcpd, ye2026curaview}. Our framework is the first to unify all five pillars into a single, agentic, end-to-end system with verified end-to-end guarantees. Table S7 (\ref{tab:positioning}) provides a comparative positioning table across these six dimensions.
+
+\bibliographystyle{elsarticle-num}
 \bibliography{../references_final}
 
 \end{document}

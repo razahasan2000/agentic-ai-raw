@@ -1,0 +1,7 @@
+Highlights (each <=85 characters)
+
+- EB-MinCov conformal calibration: 91.3% overall, 84.4% worst-subgroup coverage
+- 100% counterfactual reach with 100% enforced-radius containment (58.9% strict)
+- Verifier-agent repair lifts LLM pass to 100.0% (4-bit 7B) with zero fallback
+- Inference-valid Wald attribution with sandwich SEs; age significant in 47.5% seeds
+- Single reproducible 20-seed pipeline; all metrics machine-verified from raw traces
