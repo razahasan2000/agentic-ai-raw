@@ -1,0 +1,3 @@
+model,stage,exact,format_only,changed_or_missing,malformed
+7B,first,0,0,2,35
+7B,last,37,0,0,0
