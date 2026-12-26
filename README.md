@@ -9,6 +9,8 @@
 - [Threshold and drift analysis](src/monitor.py) and [results](results/monitor.csv)
 - [Archived verifier audit](src/trace_audit.py) and [synthetic controls](results/trace_audit.csv)
 
+- [Controlled Qwen transcription](src/narrative.py), [evidence checks](src/check_narrative.py) and [format audit](src/format_audit.py)
+
 ## Archived project description and commands
 
 # Certifiable Agentic Risk Explanation

@@ -107,7 +107,46 @@ The ks columns report two-sample Kolmogorov–Smirnov distances for transformed 
 
 For each model, use the 86 archived loop1 prompts to construct five-field JSON references and ten single-error variants each. The models share cases. In each run the original verifier accepted 602/860 corrupted records. It missed wrong prediction sets, missing counterfactual objects, empty changes, altered magnitudes, wrong tiers, wrong radii and extra numbers. It rejected the tested risk, coverage and subgroup alterations. The 70% figure describes balanced synthetic tests only.
 
-Exact JSON comparison passed 86/86 intact records per run and rejected all mutations. It rejects duplicate keys and trailing text. This checks agreement with supplied evidence only. Blank exact-pass fields indicate no evaluation of archived prose with this structured comparator. We did not regenerate Qwen outputs. Corrected source evidence and independent review remain necessary.
+Exact JSON comparison passed 86/86 intact records per run and rejected all mutations. It rejects duplicate keys and trailing text. This checks agreement with supplied evidence only. Blank exact-pass fields indicate no evaluation of archived prose with this structured comparator. The archive audit did not regenerate the original free-text outputs. Corrected source evidence and independent review remain necessary.
+
+## Controlled Qwen transcription and deterministic rendering
+
+The new experiment tests transfer of six fields from computed evidence to a fixed record. It does not reproduce the earlier free-text task. The model receives no identifier or demographic label. It copies the initial score, guarded prediction-set labels, simulated score, transformed BMI and waist changes and radius multiplier in that order. Values are delimited by vertical bars. The label string 01 represents both possible classes. NA means unavailable and held fixed. An exact comparison after stripping surrounding whitespace rejects extra fields, omissions, changed numbers and formatting deviations.
+
+Each model gets one greedy attempt and, upon rejection, one new prompt with an example format. The retry does not see the previous answer. After a second rejection the system uses the reference record. A deterministic renderer produces the final text. The direct template uses the same renderer with no model call, so identical output after fallback is expected by construction. This test cannot demonstrate a clinical or linguistic advantage of Qwen.
+
+### Evidence and checks
+
+The seed-3 internal test set contains 37 scores above 0.50. All 37 had a feasible simulation and a prediction set containing both classes. Only 24 met the original radius. These cases differ from the archived 86 and give no test of copying singleton sets. We use the unrounded calibrated model for all feasibility decisions.
+
+Across 20 internal splits, the renderer was checked on 717 feasible records from 765 high-score test appearances. The 48 infeasible cases were counted as abstentions and received no simulated result. Only the 37 seed-3 cases went through Qwen. Six single-field replacements, an omitted field and an extra field were rejected for each of the 717 records. Of those records, 671 had both prediction labels and 67 had a missing BMI or waist coordinate. Reapplying three-decimal changes gave a score above the threshold by more than 1e-10 in 350 records. The largest overshoot was 0.0094 percentage points. Rendered text cautions that rounded values may miss the cutoff.
+
+### Local results
+
+| Qwen2.5 Instruct Q4_K_M | First exact | Recovered by retry | Template fallback | Model calls |
+|---|---:|---:|---:|---:|
+| 1.5B | 31/37 | 0/6 | 6/37 | 43 |
+| 7B | 0/37 | 37/37 | 0/37 | 74 |
+
+The 1.5B mismatches were all formatting-only on both attempts. The 7B first attempts had 35 malformed records and two records with a changed or missing field. The retry example used the same 01 label string as every tested case. Prompt dependence and this lack of label variation preclude generalizing the retry result. Both runs were performed once, followed by replay against reconstructed evidence. A template alone produced the same final wording without inference. These results support a deterministic baseline and do not substantiate a claim of hallucination-free clinical prose.
+
+[Evidence checks](results/narrative_checks.csv) · [1.5B counts](results/qwen_1.5B.csv) · [7B counts](results/qwen_7B.csv) · [1.5B formatting](results/format_1.5B.csv) · [7B formatting](results/format_7B.csv)
+
+### Reproduction
+
+Use the temporal study environment with llama-cpp-python 0.3.38, six CPU threads and no GPU layers. Obtain the Q4_K_M files from [Qwen 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and [Qwen 7B](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF). Store the 1.5B file and both 7B shards together outside the repository. The script checks each SHA256 before loading. Run from the repository root after the earlier studies, setting MODELS to that directory. Keep the logs private. Each inference command replaces its local log and aggregate model CSV. No model weights, per-case outputs or raw prompts are committed.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+LOGDIR=$(mktemp -d)
+python src/narrative.py --model 1.5B --weights "$MODELS/qwen2.5-1.5b-instruct-q4_k_m.gguf" --local-log "$LOGDIR/small"
+python src/narrative.py --model 7B --weights "$MODELS/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf" --local-log "$LOGDIR/large"
+python src/check_narrative.py --check --small-log "$LOGDIR/small" --large-log "$LOGDIR/large"
+python src/format_audit.py --model 1.5B --log "$LOGDIR/small" --check
+python src/format_audit.py --model 7B --log "$LOGDIR/large" --check
+```
+
+Without logs, running python src/check_narrative.py --check rebuilds the 20-split evidence checks only. Replaying logs checks decisions without regenerating text. Exact inference counts may vary across builds. The format audit is post hoc and never changes which outputs are accepted. It checks the first and last candidate before fallback. For records with six fields and unchanged labels and missingness, numerically equal decimal representations, including Unicode minus signs, can be marked format-only.
 
 ## Earlier composite experiment
 
@@ -156,4 +195,4 @@ All 1,123 high-score test occurrences reached a rescored probability ≤0.5 with
 
 ## Remaining evidence gaps
 
-Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, validated monitoring thresholds, regenerated LLM evidence and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
+Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, validated monitoring thresholds, free-text evaluation on corrected inputs and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
