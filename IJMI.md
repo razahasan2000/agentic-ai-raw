@@ -28,7 +28,28 @@ Use the split, training-control rank transform and calibration procedure below w
 
 In L, XGBoost overpredicted the observed proportion by 3.01 percentage points on average. Guarded coverage was 92.21% overall and 88.21% for the average within-split minimum across six groups. Mondrian achieved 91.31% and 87.72% with smaller sets (1.155 versus 1.193). Coverage guarantees cannot be assumed under temporal shift.
 
-CSV bias is mean predicted probability minus observed prevalence. Weighted AUROC uses WTMEC2YR within each evaluation cycle for sensitivity. Other metrics are unweighted. No design-based inference or population prevalence estimates are intended. Repeated fits share participants. These are descriptive means, not independent replications or clinical outcomes. Historical H and I and later L are separate cross-sectional samples within NHANES. The temporal perturbation analysis below is limited to anthropometric inputs. Narrative generation remains unevaluated across cycles.
+CSV bias is mean predicted probability minus observed prevalence. Weighted AUROC uses WTMEC2YR within each evaluation cycle for sensitivity. Other metrics are unweighted. The separate later survey analysis below adds weighted estimates and sampling intervals. Repeated fits share participants. These are descriptive means, not independent replications or clinical outcomes. Historical H and I and later L are separate cross-sectional samples within NHANES. The temporal perturbation analysis below is limited to anthropometric inputs. Narrative generation remains unevaluated across cycles.
+
+## Later survey uncertainty and subgroup results
+
+Run after temporal.py. Install matplotlib==3.10.8 for figures.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python src/uncertainty.py --check
+python src/figures.py
+```
+
+Omit --check to regenerate [survey estimates](results/uncertainty.csv) and [unweighted group summaries](results/later_groups.csv). Figure generation also requires monitor.csv.
+
+For August 2021–August 2023 only, we constructed 16 balanced half-samples using a Hadamard matrix with one column per masked stratum. We doubled WTMEC2YR for one unit per stratum and zeroed the other. Each replicate averages over the same 20 fits. Standard errors use root mean squared differences from the full weighted estimate. Paired contrasts use common replicates. Approximate 95% intervals use 15 degrees of freedom and exclude development uncertainty.
+
+Weighted XGBoost minus logistic AUROC was 0.0030 (−0.0056 to 0.0117) and the Brier difference was −0.00283 (−0.00423 to −0.00143). The XGBoost guard gained 0.72 percentage points of weighted coverage (0.60 to 0.84) and added 0.030 labels per prediction (0.027 to 0.032).
+
+The unweighted range across six group means grew from 4.42 to 5.15 percentage points. Coverage among non-Hispanic Black participants rose from 87.93% to 88.28%. The corresponding increase among non-Hispanic White participants was from 92.13% to 93.43%. These are descriptive comparisons.
+
+![Later XGBoost subgroup coverage and frequency of ambiguous predictions](results/coverage.png)
+
+![Later logistic simulation feasibility by cutoff and radius](results/thresholds.png)
 
 ## Temporal model perturbations and feature importance
 
@@ -195,4 +216,4 @@ All 1,123 high-score test occurrences reached a rescored probability ≤0.5 with
 
 ## Remaining evidence gaps
 
-Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, validated monitoring thresholds, free-text evaluation on corrected inputs and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
+Full legacy preprocessing reconstruction, independent clinical cohorts, survey sensitivity across all cycles, formal post-calibration inference, validated monitoring thresholds, free-text evaluation on corrected inputs and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
