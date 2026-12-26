@@ -1,3 +1,13 @@
+# NHANES model evaluation
+
+**Start with [IJMI.md](IJMI.md) for the current methods, results and limitations.** This research branch separates two endpoints. The processed cohort combines self-report and HbA1c. The four-cycle analysis uses self-reported diagnosis alone. The earlier manuscripts and archived instructions below misidentify the processed outcome. The old counterfactual success and narrative accuracy claims should not be cited as validated results.
+
+- [Temporal evaluation](src/temporal.py) and [model results](results/temporal.csv)
+- [Score perturbations and permutation importance](src/recourse.py) and [seed-level results](results/recourse.csv)
+- [Earlier composite experiment](src/ijmi.py) and [verification](src/check_ijmi.py)
+
+## Archived project description and commands
+
 # Certifiable Agentic Risk Explanation
 
 Reproducibility package for:

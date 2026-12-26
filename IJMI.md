@@ -28,7 +28,51 @@ Use the split, training-control rank transform and calibration procedure below w
 
 In L, XGBoost overpredicted the observed proportion by 3.01 percentage points on average. Guarded coverage was 92.21% overall and 88.21% for the average within-split minimum across six groups. Mondrian achieved 91.31% and 87.72% with smaller sets (1.155 versus 1.193). Coverage guarantees cannot be assumed under temporal shift.
 
-CSV bias is mean predicted probability minus observed prevalence. Weighted AUROC uses WTMEC2YR within each evaluation cycle for sensitivity. Other metrics are unweighted. No design-based inference or population prevalence estimates are intended. Repeated fits share participants. These are descriptive means, not independent replications or clinical outcomes. Historical H and I and later L are separate cross-sectional samples within NHANES. The counterfactual and narrative components have not undergone temporal validation.
+CSV bias is mean predicted probability minus observed prevalence. Weighted AUROC uses WTMEC2YR within each evaluation cycle for sensitivity. Other metrics are unweighted. No design-based inference or population prevalence estimates are intended. Repeated fits share participants. These are descriptive means, not independent replications or clinical outcomes. Historical H and I and later L are separate cross-sectional samples within NHANES. The temporal perturbation analysis below is limited to anthropometric inputs. Narrative generation remains unevaluated across cycles.
+
+## Temporal model perturbations and feature importance
+
+Use the five-predictor experiment above. Generate results only after reproducing temporal.csv. The checker repeats all fits, rescoring and permutation tests, compares AUROCs to temporal.csv, compares all outputs to [recourse.csv](results/recourse.csv), and cross-checks nontrivial constrained projections with SciPy SLSQP.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python src/recourse.py --check
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python src/recourse.py
+```
+
+Start with test scores above 0.50. Only observed BMI and waist coordinates can change. Age, income, recorded sex and missing coordinates stay fixed. Training data determine each group's Ledoit–Wolf covariance, centroid and 90th-percentile Mahalanobis radius. Minimize Euclidean change in the transformed space. Every accepted candidate must score at most 0.50 within numerical tolerance upon rescoring by the calibrated model.
+
+- **plain** projects onto the logistic decision boundary without checking plausibility.
+- **filter** retains that projection only inside the original ellipsoid.
+- **strict** solves the joint problem inside that ellipsoid. The minimum Mahalanobis distance over the target halfspace independently determines feasibility.
+- **relaxed** tries the original radius, then multipliers 1.5 and 2 in order, stopping at the first feasible radius.
+- **pair** searches complete BMI and waist pairs observed together in the same demographic group's training sample within the original ellipsoid. Both test coordinates must be observed. This baseline works for all three models. Continuous projections apply only to logistic regression.
+
+Rates below pool test appearances across the 20 fits. Each appearance above threshold counts in the denominator even if measurements are missing. The CSV reports counts and sums of Euclidean norms for successful cases. Divide each norm sum by its corresponding success count. Empty method fields denote inapplicable comparisons. The paired baseline has stricter eligibility. The complete column allows a separate denominator for that method.
+
+| Cycle | LR high | LR filtered | LR strict | LR relaxed | LR pair | XGB pair | LightGBM pair |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| H | 2,943 | 44.78% | 64.42% | 95.31% | 57.87% | 94.71% | 93.94% |
+| I | 3,208 | 40.90% | 63.00% | 96.95% | 58.29% | 94.26% | 93.58% |
+| J | 765 | 40.00% | 64.31% | 93.73% | 60.13% | 92.15% | 90.29% |
+| L | 3,264 | 47.46% | 71.72% | 95.62% | 67.80% | 94.51% | 94.59% |
+
+In cycle L, strict optimization returned 2,341 solutions versus 1,549 after filtering, a gain of 792 out of 3,264 high-score appearances. It improved on filtering in all 20 fits (12.50 to 32.84 percentage points per split). Relaxation returned 780 more, leaving 143 unresolved. The pair baseline succeeded in 2,213 of 2,886 eligible complete cases (76.68%). The denominator including incomplete cases is 3,264. XGBoost and LightGBM used their own high-score subsets (1,384 and 1,404 appearances). Do not use pair percentages to rank models head to head. Five of the 240 model-cycle-split combinations produced no scores above 0.50. These contribute zero appearances to the pooled denominators.
+
+A separate local check minimized the logistic score over each ellipsoid slice using the support function of the ellipse. The counts agreed for both the original and doubled radius in all 80 cycle-split combinations.
+
+The continuous solutions can extrapolate outside observed measurement ranges. Even a training pair can be inappropriate for a particular individual. Score changes do not establish a feasible intervention, a reduction in future disease, or a change to a past diagnosis.
+
+### Held-out permutation importance
+
+Each drop column is the original AUROC minus the mean AUROC after five random row permutations of the indicated predictor block. The same permutations are used across models within each split. Permuting BMI and waist jointly preserves their pairing. Values below are means over the 20 model fits evaluated on the August 2021–August 2023 sample.
+
+| Model | Age | BMI and waist | Income ratio | Recorded sex |
+|---|---:|---:|---:|---:|
+| LGBM | 0.1657 | 0.0834 | 0.0075 | 0.0009 |
+| LR | 0.1376 | 0.0969 | 0.0032 | 0.0008 |
+| XGB | 0.1668 | 0.0824 | 0.0075 | 0.0008 |
+
+These descriptive comparisons measure model reliance. Correlated predictors and unrealistic combinations after shuffling can affect magnitudes. No individual explanations, significance tests or causal effects follow from these estimates.
 
 ## Earlier composite experiment
 
@@ -77,4 +121,4 @@ All 1,123 high-score test occurrences reached a rescored probability ≤0.5 with
 
 ## Remaining evidence gaps
 
-Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, valid post-calibration attribution, drift and nonlinear benchmarks, regenerated LLM evidence and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
+Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, drift monitoring, regenerated LLM evidence and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
