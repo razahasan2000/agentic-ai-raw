@@ -74,6 +74,41 @@ Each drop column is the original AUROC minus the mean AUROC after five random ro
 
 These descriptive comparisons measure model reliance. Correlated predictors and unrealistic combinations after shuffling can affect magnitudes. No individual explanations, significance tests or causal effects follow from these estimates.
 
+## Threshold sensitivity and distribution shift
+
+After the temporal and perturbation studies, run these checks in the same environment. Omit --check to regenerate the CSVs.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python src/monitor.py --check
+python src/trace_audit.py --check
+```
+
+[Monitoring results](results/monitor.csv) cover four cycles, five illustrative thresholds and 20 frozen logistic models. Above each cutoff we minimize the logit over the subgroup ellipsoid slice allowing only observed BMI and waist coordinates to change. Empty slices fail. Strict, radius15 and relaxed count feasible scores at or below the target within 1, 1.5 and 2 times the training radius. The 0.50 high-score, strict and relaxed counts matched the independent projection study for all 80 splits.
+
+### August 2021–August 2023
+
+| Cutoff | Flagged | Sensitivity | Precision | Strict | 1.5× | 2× | Net benefit | All |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.10 | 61.58% | 91.67% | 20.44% | 82.23% | 87.79% | 94.38% | 0.07143 | 0.04146 |
+| 0.20 | 27.77% | 55.75% | 27.56% | 79.24% | 93.37% | 96.74% | 0.02626 | -0.07836 |
+| 0.30 | 11.36% | 25.16% | 30.40% | 64.47% | 92.20% | 94.01% | 0.00065 | -0.23241 |
+| 0.40 | 5.47% | 11.06% | 27.76% | 66.08% | 90.44% | 91.79% | -0.01116 | -0.43782 |
+| 0.50 | 2.58% | 4.85% | 25.86% | 71.72% | 94.55% | 95.62% | -0.01244 | -0.72538 |
+
+Ratios pool repeated test appearances. Changing the cutoff changes both the target and population flagged. Mean net benefit uses (TP − FP × cutoff/(1 − cutoff))/n. All flags everyone and none gives zero. At 0.40 and 0.50, net benefit averaged below zero. This exploratory decision analysis concerns an existing self-reported diagnosis. It cannot establish a clinical action threshold.
+
+### Drift diagnostics
+
+The ks columns report two-sample Kolmogorov–Smirnov distances for transformed predictors and predictions against each training sample. Outside is the proportion beyond the training subgroup radius. These label-free summaries repeat across thresholds. In L, income ratio showed the largest mean difference (0.1081), followed by age (0.0825). The outside fraction remained near 10% across cycles. These descriptive differences do not establish calibrated alarm thresholds.
+
+## Narrative verifier audit
+
+[Audit results](results/trace_audit.csv) reproduce every recorded check and pass decision for 344 archived responses per model. Full-agentic final pass counts were 81/86 and 86/86. The original code checks risk, coverage and subgroup substrings and a short forbidden-word list. It always marks counterfactual matching true and never compares prediction sets. Withdraw the zero-hallucination claim.
+
+For each model, use the 86 archived loop1 prompts to construct five-field JSON references and ten single-error variants each. The models share cases. In each run the original verifier accepted 602/860 corrupted records. It missed wrong prediction sets, missing counterfactual objects, empty changes, altered magnitudes, wrong tiers, wrong radii and extra numbers. It rejected the tested risk, coverage and subgroup alterations. The 70% figure describes balanced synthetic tests only.
+
+Exact JSON comparison passed 86/86 intact records per run and rejected all mutations. It rejects duplicate keys and trailing text. This checks agreement with supplied evidence only. Blank exact-pass fields indicate no evaluation of archived prose with this structured comparator. We did not regenerate Qwen outputs. Corrected source evidence and independent review remain necessary.
+
 ## Earlier composite experiment
 
 
@@ -121,4 +156,4 @@ All 1,123 high-score test occurrences reached a rescored probability ≤0.5 with
 
 ## Remaining evidence gaps
 
-Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, drift monitoring, regenerated LLM evidence and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.
+Full legacy preprocessing reconstruction, independent clinical cohorts, survey design sensitivity, formal post-calibration inference, validated monitoring thresholds, regenerated LLM evidence and independent clinician assessment remain outstanding. The original GPU scripts still depend on legacy logic. Do not use them with these results.

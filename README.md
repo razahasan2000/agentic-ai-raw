@@ -6,6 +6,9 @@
 - [Score perturbations and permutation importance](src/recourse.py) and [seed-level results](results/recourse.csv)
 - [Earlier composite experiment](src/ijmi.py) and [verification](src/check_ijmi.py)
 
+- [Threshold and drift analysis](src/monitor.py) and [results](results/monitor.csv)
+- [Archived verifier audit](src/trace_audit.py) and [synthetic controls](results/trace_audit.csv)
+
 ## Archived project description and commands
 
 # Certifiable Agentic Risk Explanation
