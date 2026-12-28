@@ -1,0 +1,5 @@
+example,status,fields,fence,newline,comma,equals,letters,n
+0,changed_or_missing,6,0,0,0,0,0,2
+0,malformed,4,0,0,0,0,0,1
+0,malformed,5,0,0,0,0,0,34
+1,exact,6,0,0,0,0,0,6
